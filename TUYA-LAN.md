@@ -1,4 +1,4 @@
-# Tuya LAN Device 1.1.2
+# Tuya LAN Device 1.1.3
 
 Standalone Hubitat driver for the existing Tuya 3.3 AES-ECB/CRC32 devices.
 Existing preference names, device identities, and DP mapping are preserved:
@@ -94,3 +94,10 @@ socket after completion. Kitchen Hall's temporary diagnostic state was absent.
 Only read-only device requests were sent during these checks; physical command
 execution was not exercised. Other devices sharing driver 699 were not individually
 tested.
+
+## 1.1.3 live deployment
+
+The driver builds each request in one buffer and calculates the frame CRC
+without copying the entire packet. Repeated failed status reads slow scheduled
+polls without changing the saved interval. A successful read restores normal
+polling. See the [hub benchmark](LAN-BENCHMARK.md) for results and limitations.

@@ -72,7 +72,7 @@ metadata {
 @Field static final int SUFFIX              = 0x0000AA55
 
 
-@Field static final String VERSION = "1.1.2"
+@Field static final String VERSION = "1.1.3"
 @Field static final int MAX_FRAME_BYTES = 65536
 
 def installed() { initialize() }
@@ -85,6 +85,7 @@ def initialize() {
     state.tuyaQueue = []
     state.tuyaRx = ""
     state.tuyaRxAt = 0
+    state.remove("pollFailures")
     state.remove("lastCommand")
     // Never reset the counter on reconfiguration: stale responses must not match.
     state.tuyaSerial = ((state.tuyaSerial ?: 0) as Long) + 1L
@@ -135,8 +136,21 @@ def setLevel(level, ramp = null, onTime = null) {
 def refresh() { queueTuya(DP_QUERY, [:]) }
 def uninstalled() { unschedule(); closeTuyaSocket() }
 def poll() {
+    // Back off only periodic reads. Never defer a user command or shorten a longer preference.
+    int interval = getRefreshSeconds()
+    int failures = (state.pollFailures ?: 0) as Integer
+    if (interval < 900 && failures >= 2) {
+        interval = Math.min(900, interval << (failures - 1))
+    }
+    runIn(interval, "poll")
     refresh()
-    runIn(getRefreshSeconds(), "poll")
+}
+
+private void resumePolling() {
+    if (state.pollFailures) {
+        state.remove("pollFailures")
+        runIn(getRefreshSeconds(), "poll")
+    }
 }
 private void queueTuya(int command, Map dps) {
     List queue = state.tuyaQueue ?: []
@@ -191,6 +205,9 @@ private void failTuyaSafe(Exception e) {
     failTuya(reason)
 }
 private void failTuya(String reason) {
+    if (state.tuyaPending?.command == DP_QUERY) {
+        state.pollFailures = Math.min(6, ((state.pollFailures ?: 0) as Integer) + 1)
+    }
     closeTuyaSocket()
     state.tuyaPending = null
     state.tuyaQueue = []
@@ -237,6 +254,7 @@ def parse(message) {
                 checkTuya((pending.wanted ?: [:]).every { k, v -> info.dps[k] == v },
                     "Command acknowledged but read-back did not match")
                 unschedule("tuyaTimedOut")
+                resumePolling()
                 state.tuyaPending = null
                 closeTuyaSocket()
                 if (device.currentValue("commsError") != "false") sendEvent(name: "commsError", value: "false")
@@ -309,7 +327,7 @@ Map extractPayload(byte[] frame) {
     checkTuya(readUnsignedInt(frame, 0) == PREFIX_55AA_VALUE, "Invalid frame prefix")
     checkTuya(readUnsignedInt(frame, 12) == frame.length - 16, "Frame length mismatch")
     checkTuya(readUnsignedInt(frame, frame.length - 4) == SUFFIX, "Invalid frame suffix")
-    long expected = calculateCRC32(byteSlice(frame, 0, frame.length - 8)) & 0xffffffffL
+    long expected = calculateCRC32(frame, frame.length - 8) & 0xffffffffL
     checkTuya(readUnsignedInt(frame, frame.length - 8) == expected, "CRC mismatch")
     int start = 20
     int end = frame.length - 8
@@ -388,135 +406,32 @@ byte[] encodeMessage(int seqno, int cmd, String payload, byte[] localKey) {
         return packMessage(seqno, cmd, encrypted, localKey)
     }
 
-    byte[] versionHeader = createVersionHeader()
-    packMessage(seqno, cmd, versionHeader, encrypted, localKey)
+    return buildFrame(seqno, cmd, encrypted, true)
 }
 
-/* add the 3.x header in 12 bytes, padded by null char */
-byte[] createVersionHeader() {
-    byte[] versionHeader = new byte[12];
-    float version = 3.3
-    byte[] versionBytes = version.toString().getBytes("ISO-8859-1")
-    // Overwrite the first 4 bytes
-    for (int i = 0; i < versionBytes.length; i++) {
-        versionHeader[i] = versionBytes[i]
-    }
-    return versionHeader
-}
-
-/* Pack all the bytes into a message that can be sent to device */
-byte[] packMessage(int seqno, int cmd, byte[] versionHeader, byte[] payload, byte[] localKey) {
-    // Calculate message length
-    int msgLen = 15 + payload.length + 8
-
-    // Create full message excluding CRC and suffix
-    int bufferLen = (4 * 4) + versionHeader.length + 3 + payload.length // prefix, seqno, cmd, msgLen, header, payload
-
-    byte[] buffer = new byte[bufferLen]
-    int pos = 0
-
-    // Write prefix
-    writeIntToBuffer(buffer, pos, PREFIX_55AA_VALUE)
-    pos += 4
-
-    // Write seqno
-    writeIntToBuffer(buffer, pos, seqno)
-    pos += 4
-
-    // Write cmd
-    writeIntToBuffer(buffer, pos, cmd)
-    pos += 4
-
-    // Write msgLen
-    writeIntToBuffer(buffer, pos, msgLen)
-    pos += 4
-
-    // Write versionHeader manually
-    for (int i = 0; i < versionHeader.length; i++) {
-        buffer[pos++] = versionHeader[i]
-    }
-    pos = 31 // Pad remaining bytes up to position 31
-
-    // Write payload manually
-    for (int i = 0; i < payload.length; i++) {
-        buffer[pos++] = payload[i]
-    }
-
-    // Calculate CRC on the buffer up to this point
-    Integer crc = calculateCRC32(buffer)
-
-    // Create final buffer with space for CRC and suffix
-    byte[] finalBuffer = new byte[pos + 4 + 4]
-
-    // Copy everything from the first buffer manually
-    for (int i = 0; i < pos; i++) {
-        finalBuffer[i] = buffer[i]
-    }
-
-    // Write CRC
-    writeIntToBuffer(finalBuffer, pos, crc)
-    pos += 4
-
-    // Write suffix
-    writeIntToBuffer(finalBuffer, pos, SUFFIX)
-
-    return finalBuffer
-}
-
-/* Pack all the bytes into a message that can be sent to device */
+// Retain the existing helper used by the offline frame fixtures.
 byte[] packMessage(int seqno, int cmd, byte[] payload, byte[] localKey) {
-    int msgLen = payload.length + 8
+    return buildFrame(seqno, cmd, payload, false)
+}
 
-    // Create full message excluding CRC and suffix
-    int bufferLen = 0
-    bufferLen += Integer.BYTES * 4 // prefix, seqno, cmd, msglen
-    bufferLen += payload.length
-
-    byte[] buffer = new byte[bufferLen]
-    int pos = 0
-
-    // Write prefix
-    writeIntToBuffer(buffer, pos, PREFIX_55AA_VALUE)
-    pos += 4
-
-    // Write seqno
-    writeIntToBuffer(buffer, pos, seqno)
-    pos += 4
-
-    // Write cmd
-    writeIntToBuffer(buffer, pos, cmd)
-    pos += 4
-
-    // Write msgLen
-    writeIntToBuffer(buffer, pos, msgLen)
-    pos += 4
-
-    pos = 16 // Pad remaining bytes up to position 16
-
-    // Write payload manually
-    for (int i = 0; i < payload.length; i++) {
-        buffer[pos++] = payload[i]
+private byte[] buildFrame(int seqno, int cmd, byte[] payload, boolean versioned) {
+    // The optional 15-byte header is ASCII 3.3 followed by twelve zero bytes.
+    int offset = versioned ? 31 : 16
+    int end = offset + payload.length
+    byte[] frame = new byte[end + 8]
+    writeIntToBuffer(frame, 0, PREFIX_55AA_VALUE)
+    writeIntToBuffer(frame, 4, seqno)
+    writeIntToBuffer(frame, 8, cmd)
+    writeIntToBuffer(frame, 12, frame.length - 16)
+    if (versioned) {
+        frame[16] = 0x33
+        frame[17] = 0x2E
+        frame[18] = 0x33
     }
-
-    // Calculate CRC on the buffer up to this point
-    Integer crc = calculateCRC32(buffer)
-
-    // Create final buffer with space for CRC and suffix
-    byte[] finalBuffer = new byte[pos + 4 + 4]
-
-    // Copy everything from the first buffer manually
-    for (int i = 0; i < pos; i++) {
-        finalBuffer[i] = buffer[i]
-    }
-
-    // Write CRC
-    writeIntToBuffer(finalBuffer, pos, crc)
-    pos += 4
-
-    // Write suffix
-    writeIntToBuffer(finalBuffer, pos, SUFFIX)
-
-    return finalBuffer
+    for (int i = 0; i < payload.length; i++) frame[offset + i] = payload[i]
+    writeIntToBuffer(frame, end, calculateCRC32(frame, end))
+    writeIntToBuffer(frame, end + 4, SUFFIX)
+    return frame
 }
 
 /* Helper method to write an integer to a byte array at a given position */
@@ -527,20 +442,23 @@ void writeIntToBuffer(byte[] buffer, int pos, int value) {
     buffer[pos + 3] = (byte) (value & 0xFF)
 }
 
-/* CRC32 checksum calculation method */
-Integer calculateCRC32(byte[] data) {
-    int crc = 0xFFFFFFFF
-    for (byte b : data) {
-        crc ^= (b & 0xFF)
-        for (int i = 0; i < 8; i++) {
-            if ((crc & 1) != 0) {
-                crc = (crc >>> 1) ^ 0xEDB88320
-            } else {
-                crc >>>= 1
-            }
-        }
+// Reflected IEEE CRC-32, four bits per lookup (polynomial 0xEDB88320).
+// Process the frame in place, excluding the trailing CRC and suffix.
+@Field static final List CRC_NIBBLE = [
+    0x00000000, 0x1DB71064, 0x3B6E20C8, 0x26D930AC,
+    0x76DC4190, 0x6B6B51F4, 0x4DB26158, 0x5005713C,
+    0xEDB88320, 0xF00F9344, 0xD6D6A3E8, 0xCB61B38C,
+    0x9B64C2B0, 0x86D3D2D4, 0xA00AE278, 0xBDBDF21C
+].asImmutable()
+
+int calculateCRC32(byte[] data, int length) {
+    int crc = -1
+    for (int i = 0; i < length; i++) {
+        crc ^= data[i] & 255
+        crc = (crc >>> 4) ^ (CRC_NIBBLE[crc & 15] as int)
+        crc = (crc >>> 4) ^ (CRC_NIBBLE[crc & 15] as int)
     }
-    return crc ^ 0xFFFFFFFF
+    return ~crc
 }
 
 /* encrypt the payload part of the message */

@@ -53,6 +53,15 @@ def response={long seq,int cmd,Map dps=null,int rc=0,boolean version=false->
     driver.packMessage(seq as Integer,cmd,bytes as byte[],v.key.bytes).encodeHex().toString()
 }
 def finishRead={->driver.parse(response(state.tuyaPending.seq,10,['1':false,'2':620]))}
+test('Frame CRC covers exactly the requested bytes, including signed byte values') {
+    byte[] bytes = new byte[264]
+    for (int i=0; i<bytes.length; i++) bytes[i]=(byte)i
+    [0,1,15,16,31,127,128,255,256,264].each { n ->
+        def crc = new java.util.zip.CRC32()
+        crc.update(bytes,0,n)
+        assert (driver.calculateCRC32(bytes,n) & 0xffffffffL) == crc.value
+    }
+}
 test('Independent Python AES, outbound frames, CRC, return code and version header') {
     assert driver.encrypt(v.key.bytes,v.plaintext).encodeHex().toString()==v.cipher
     assert driver.encodeMessage(41,10,v.plaintext,v.key.bytes).encodeHex().toString()==v.query
@@ -65,7 +74,7 @@ test('Independent Python AES, outbound frames, CRC, return code and version head
 test('Installation is self-contained, persists address first and schedules polling') {
     driver.installed()
     assert sent.size()==1 && sent[0].options.destinationAddress=='192.0.2.2:6668' && jobs.poll.delay==60
-    assert data.driverVersion=='1.1.2' && !data.containsKey('localKey') && !events.containsKey('localKey')
+    assert data.driverVersion=='1.1.3' && !data.containsKey('localKey') && !events.containsKey('localKey')
 }
 test('Successful read publishes confirmed state and clears errors') {
     finishRead(); assert events.switch=='off' && events.level==62 && events.commsError=='false' && events.lastError=='none'
@@ -221,5 +230,13 @@ test('Invalid brightness cannot partially publish a switch change') {
     fresh(); finishRead(); driver.refresh()
     driver.parse(response(state.tuyaPending.seq,10,['1':true,'2':1001]))
     assert events.switch == 'off' && events.commsError == 'true'
+}
+test('Repeated read failures slow polling, but manual recovery restores the preference') {
+    fresh()
+    8.times { driver.tuyaTimedOut(jobs.tuyaTimedOut.data); driver.poll() }
+    assert jobs.poll.delay==900 && data.pollRefresh=='60'
+    driver.tuyaTimedOut(jobs.tuyaTimedOut.data)
+    driver.refresh(); finishRead()
+    assert jobs.poll.delay==60 && !state.pollFailures && events.commsError=='false'
 }
 println 'Offline tests passed: '+count

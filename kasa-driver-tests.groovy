@@ -127,4 +127,16 @@ test('Bad addresses never receive a refresh and bad poll intervals fall back saf
     settings.manualIp=''; settings.pollRefresh=-1; driver.updated()
     assert jobs.poll==300000 && sent.last().options.destinationAddress=='192.0.2.2:9999'
 }
+test('Repeated timeouts back off, successful status restores normal polling') {
+    settings.pollRefresh=300; driver.updated()
+    2.times { driver.statusTimedOut(); driver.poll() }
+    assert jobs.poll==600000
+    driver.statusTimedOut(); driver.poll()
+    assert jobs.poll==900000 && data.pollRefresh=='300'
+    driver.refresh(); report([relay_state:1])
+    assert jobs.poll==300000 && events.commsError=='false' && !state.pollFailures
+    settings.pollRefresh=1800; driver.updated()
+    3.times { driver.statusTimedOut(); driver.poll() }
+    assert jobs.poll==1800000
+}
 println 'Offline tests passed: '+checks

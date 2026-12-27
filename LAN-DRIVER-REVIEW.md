@@ -1,5 +1,7 @@
 # LAN driver review · 2026-12-27
 
+For the subsequent deployment and live results, see the [hub benchmark](LAN-BENCHMARK.md).
+
 ## Goal and scope
 
 Establish a read-only baseline for all four deployed LAN drivers, improve

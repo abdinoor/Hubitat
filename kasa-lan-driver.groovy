@@ -41,7 +41,7 @@ metadata {
 	}
 }
 
-@Field static final String VERSION = "1.1.0"
+@Field static final String VERSION = "1.1.1"
 
 def installed() {
     sendEvent(name: "connection", value: "LAN")
@@ -53,6 +53,7 @@ def updated() { configureLan(settings.rebootDev == true) }
 
 private void configureLan(boolean rebootRequested) {
     unschedule()
+    state.remove("pollFailures")
     state.remove("lastCommand")
     state.remove("response")
     String ip = (settings.manualIp ?: getDeviceAddr())?.trim()
@@ -75,14 +76,32 @@ private void configureLan(boolean rebootRequested) {
 def refresh() {
     if (sendCmd("""{"system":{"get_sysinfo":{}}}""")) {
         runIn(10, "statusTimedOut")
+    } else if (!state.invalidAddress) {
+        statusTimedOut()
     }
 }
 
-def statusTimedOut() { setCommsError(true) }
+def statusTimedOut() {
+    state.pollFailures = Math.min(6, ((state.pollFailures ?: 0) as Integer) + 1)
+    setCommsError(true)
+}
 
 def poll() {
-    runIn(getRefreshSeconds(), "poll")
+    // Back off only periodic reads. Never defer a user command or shorten a longer preference.
+    int interval = getRefreshSeconds()
+    int failures = (state.pollFailures ?: 0) as Integer
+    if (interval < 900 && failures >= 2) {
+        interval = Math.min(900, interval << (failures - 1))
+    }
+    runIn(interval, "poll")
     refresh()
+}
+
+private void resumePolling() {
+    if (state.pollFailures) {
+        state.remove("pollFailures")
+        runIn(getRefreshSeconds(), "poll")
+    }
 }
 
 def reboot() {
@@ -264,6 +283,7 @@ def setSysInfo(status) {
         return
     }
     unschedule("statusTimedOut")
+    resumePolling()
     setCommsError(false)
 	def onOff = switchStatus == 1 ? "on" : "off"
 	if (onOff != device.currentValue("switch")) {
