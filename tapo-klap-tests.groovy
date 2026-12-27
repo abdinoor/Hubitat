@@ -8,8 +8,9 @@ Map state = [:], events = [:], data = [deviceIP:'192.0.2.1'], jobs = [:]
 Map settings = [manualIp:'192.0.2.2', klapUsername:'fixture@example.test', klapPassword:' fixture-pässword ', pollRefresh:300, logEnable:false]
 List requests = [], logs = []
 long clock = 1000000L
+List published = []
 driver.binding = new Binding([state:state, settings:settings, now:{ -> clock },
-    metadata:{ Closure c -> }, sendEvent:{ Map e -> events[e.name] = e.value },
+    metadata:{ Closure c -> }, sendEvent:{ Map e -> published << e.name; events[e.name] = e.value },
     getDataValue:{ String k -> data[k] }, updateDataValue:{ String k, String v -> data[k] = v },
     runIn:{ int delay, String name, Map opts=[:] -> jobs[name]=[delay:delay,data:opts.data] },
     runInMillis:{ int delay, String name -> jobs[name]=[delay:delay] },
@@ -126,7 +127,7 @@ test('An ambiguous write timeout drops queued commands and ignores late callback
 test('Handshake challenge mismatch stops further authentication until explicit reset') {
     fresh(); driver.klapResponse(resp(new byte[48].encodeBase64().toString()),requests.last().token)
     assert state.klapAuthBlocked && state.klapSession==null
-    int count=requests.size(); clock+=600000; driver.refresh()
+    int count=requests.size(); clock+=600000; driver.initialize(); driver.refresh()
     assert requests.size()==count
     driver.resetSession(); assert !state.klapAuthBlocked && requests.size()==count+1
 }
@@ -178,5 +179,18 @@ test('Completed callback schedules the next queued command using the same serial
     serialized(); driver.drainKlapQueue()
     assert state.klapActive.command.method=='set_device_info' && state.klapQueue.empty
     assert requests.last().token.stage=='request' && state.klapSession.seq==seq+1
+}
+test('Poll during a write uses the verification read without an extra job or duplicate events') {
+    fresh(); finishHandshake()
+    Map info = [error_code:0, result:[device_on:true, brightness:60]]
+    secureReply(info); published.clear()
+    driver.on(); driver.poll(); secureReply([error_code:0]); driver.refresh(); secureReply(info)
+    assert !state.klapQueue && !state.klapActive && !jobs.drainKlapQueue && published.empty
+}
+test('Invalid status is not a healthy refresh') {
+    [[:], [device_on:'false'], [device_on:true, brightness:101]].each { result ->
+        fresh(); finishHandshake(); secureReply([error_code:0, result:result])
+        assert events.commsError == 'true' && !events.switch && !events.level
+    }
 }
 println 'Offline tests passed: ' + checks

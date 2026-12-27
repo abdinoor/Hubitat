@@ -62,7 +62,7 @@ The driver
 compiles and saves successfully in Hubitat's Drivers Code editor. Sandbox fixes
 replace System.arraycopy with indexed copies and avoid array-typed closure
 parameters and array class expressions.
-All 26 offline tests pass under Groovy 2.4.21/Java 8 and Groovy 4/Java 23.
+All 27 offline tests pass under Groovy 2.4.21/Java 8 and Groovy 4/Java 23.
 Island also completed authentication and a status read **inside Hubitat** with
 commsError=false, off, and level 62. Its entity had been reassigned to KLAP;
 the TPAP driver assignment and supplied connection preferences were restored.
@@ -102,9 +102,9 @@ keys and schedules a read. Poll interval defaults to 300 seconds, bounded to
 - Failed/ambiguous commands are **not replayed**. Failure drops pending work and
   starts a five-minute cooldown. Authentication/access/lockout errors (-1501,
   -2101, -2203) instead block further login attempts until authentication
-  compatibility/settings are resolved and Save Preferences/Reset
-  Session/Initialize is used. Do not repeatedly reset the session after rejected
-  proofs: device-side lockout can result even with valid account credentials.
+  compatibility/settings are resolved and Save Preferences or Reset
+  Session is used. Initialize preserves lockouts and cooldowns.
+  Do not repeatedly reset the session after rejected proofs: device-side lockout can result even with valid account credentials.
 - Session keys/nonces are base64 strings so they survive Hubitat state JSON
   serialization. A nonce is reserved before transmission. Sessions are discarded
   after ten minutes or sequence exhaustion; nonce counters never wrap.

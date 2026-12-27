@@ -53,21 +53,26 @@ metadata {
 	}
 }
 
-@Field static final String VERSION = "1.1.0"
+@Field static final String VERSION = "1.1.1"
 
 def installed() { updated() }
-def initialize() { updated() }
+def initialize() { startKlap() }
 def resetSession() { updated() }
 
 def updated() {
+    state.klapRetryAfter = 0
+    state.klapAuthBlocked = false
+    startKlap()
+}
+
+// Hub startup must not override a device lockout or transport cooldown.
+private void startKlap() {
     unschedule()
     state.klapActive = null
     state.klapQueue = []
     state.klapSession = null
     state.klapHandshake = null
     state.klapSerial = ((state.klapSerial ?: 0) as Long) + 1L
-    state.klapRetryAfter = 0
-    state.klapAuthBlocked = false
     state.remove("deviceStatus")
     state.errorCount = 0
     updateDataValue("driverVersion", VERSION)
@@ -137,10 +142,10 @@ def updateSwitchState(status) {
 
 def setCommsError(status) {
 	if (!status) {
-		sendEvent(name: "commsError", value: "false")
+		if (device.currentValue("commsError") != "false") sendEvent(name: "commsError", value: "false")
 		state.errorCount = 0
 	} else {
-		sendEvent(name: "commsError", value: "true")
+		if (device.currentValue("commsError") != "true") sendEvent(name: "commsError", value: "true")
 		return "commsErrorSet"
 	}
 }
@@ -566,7 +571,7 @@ private void sendKlapRequest(String method, Map params) {
         return
     }
     List queue = state.klapQueue ?: []
-    if (method == "get_device_info" && (queue.any { it.method == method } || state.klapActive?.command?.method == method)) return
+    if (method == "get_device_info" && (state.klapActive || queue)) return
     if (queue.size() >= 16) { LOG.warn "KLAP queue full; command rejected"; return }
     queue << [method: method, params: params]
     state.klapQueue = queue
@@ -664,16 +669,19 @@ def klapResponse(resp, Map token) {
             if (token.stage == "request" && state.klapActive.command.method == "set_device_info") {
                 sendKlapEncrypted([method: "get_device_info", params: [:]], "verify")
             } else {
-                klapCheck(reply.result instanceof Map, "Device info missing")
+                klapCheck(reply.result instanceof Map && reply.result.device_on instanceof Boolean, "Device switch state missing")
+                def brightness = reply.result.brightness
+                klapCheck(brightness == null || (brightness instanceof Number && brightness >= 0 && brightness <= 100),
+                    "Invalid brightness report")
                 updateSwitchState(reply.result)
                 if (state.klapActive.command.method == "set_device_info") {
                     klapCheck(state.klapActive.command.params.every { k, v -> reply.result[k] == v },
                         "Command acknowledged but read-back did not match")
                 }
                 setCommsError(false)
-                sendEvent(name: "lastError", value: "none")
+                if (device.currentValue("lastError") != "none") sendEvent(name: "lastError", value: "none")
                 state.klapActive = null
-                runInMillis(50, "drainKlapQueue")
+                if (state.klapQueue) runInMillis(50, "drainKlapQueue")
             }
         }
     } catch (Exception e) { klapFailSafe(e) }
@@ -701,7 +709,7 @@ private void klapFail(String reason) {
     state.klapRetryAfter = now() + 300000L
     unschedule("klapRequestTimedOut")
     setCommsError(true)
-    sendEvent(name: "lastError", value: reason)
+    if (device.currentValue("lastError") != reason) sendEvent(name: "lastError", value: reason)
     LOG.warn "KLAP: " + reason + (state.klapAuthBlocked ? "; use Reset Session after investigation" : "; no command replay")
 }
 

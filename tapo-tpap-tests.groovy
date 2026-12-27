@@ -11,10 +11,12 @@ List requests = [], warnings = []
 Map settings = [deviceIp: "192.0.2.10", tpapUsername: "fixture@example.test",
                 tpapPassword: " fixture-pässword ", pollSeconds: 300, logEnable: false]
 long clock = System.currentTimeMillis()
-driver.binding = new Binding([
+List published = []
+driver.binding = new Binding([device: [currentValue: { String k -> events[k] }],
     state: state, settings: settings,
     now: { -> clock },
-    sendEvent: { Map e -> events[e.name] = e.value },
+    sendEvent: { Map e -> published << e.name; events[e.name] = e.value },
+    getDataValue: { String k -> savedData[k] },
     updateDataValue: { String k, String v -> savedData[k] = v },
     runIn: { int delay, String name, Map opts = [:] -> jobs[name] = [delay: delay, data: opts.data] },
     runInMillis: { int delay, String name -> jobs[name] = [delay: delay] },
@@ -162,23 +164,23 @@ test("TLS-only device fails closed without downgrade, backoff suppresses traffic
     driver.tpapResponse(response([error_code: 0, result: [tpap: [tls: 2, pake: [2]]]]), requests.last().token)
     assert state.active == null && state.session == null && events.commsError == "true"
     int count = requests.size()
-    driver.on(); driver.refresh()
+    driver.initialize(); driver.on(); driver.refresh()
     assert requests.size() == count
 }
 test("Queue bounded, timeout clears secrets and drops commands without replay") {
-    driver.initialize(); driver.refresh()
+    driver.resetSession(); driver.refresh()
     20.times { driver.on() }
     assert state.queue.size() == 16
     Map oldToken = requests.last().token
     state.handshake = [shared: "test-only-secret"]
     driver.requestTimedOut(oldToken)
     assert state.handshake == null && state.session == null && state.queue.empty
-    driver.initialize(); driver.refresh()
+    driver.resetSession(); driver.refresh()
     driver.tpapResponse(response([:], 403), oldToken)
     assert state.active
 }
 test("KLAP-preferred discovery still tries TPAP and requires DAC") {
-    driver.initialize(); requests.clear(); events.clear(); driver.refresh()
+    driver.resetSession(); requests.clear(); events.clear(); driver.refresh()
     driver.tpapResponse(response([error_code: 0, result: [sub_method: "discover", tpap_preferred: false]]), requests.last().token)
     assert requests.last().token.stage == "register"
     assert state.handshake.dac == true && state.handshake.port == 80
@@ -194,13 +196,13 @@ test("KLAP-preferred discovery still tries TPAP and requires DAC") {
 }
 test("Absent or malformed discovery cannot silently enter compatibility mode") {
     [[:], [sub_method: "discover", tpap_preferred: true], [sub_method: "discover", tpap_preferred: false, tpap: null]].each { result ->
-        driver.initialize(); requests.clear(); events.clear(); driver.refresh()
+        driver.resetSession(); requests.clear(); events.clear(); driver.refresh()
         driver.tpapResponse(response([error_code: 0, result: result]), requests.last().token)
         assert requests.size() == 1 && state.active == null && events.commsError == "true"
     }
 }
 test("Serialized session increments sequence, publishes only authenticated read-back") {
-    driver.initialize()
+    driver.resetSession()
     state.session = [key: v.key, nonce: v.nonce, host: settings.deviceIp,
                      port: 80, sid: "test-session", seq: 7, expires: clock + 60000]
     // Round-trip the state through JSON, as Hubitat does between callbacks.
@@ -222,7 +224,7 @@ test("Serialized session increments sequence, publishes only authenticated read-
     assert state.active == null
 }
 test("Full callback handshake preserves binary secrets through JSON serialization") {
-    driver.initialize(); requests.clear(); events.clear(); driver.refresh()
+    driver.resetSession(); requests.clear(); events.clear(); driver.refresh()
     driver.tpapResponse(response([error_code: 0, result: [mac: "001122334455", tpap: [tls: 0, port: 80, pake: [2], dac: 0]]]), requests.last().token)
     assert requests.last().token.stage == "register"
     Map sent = new JsonSlurper().parseText(requests.last().params.body)
@@ -242,21 +244,21 @@ test("Full callback handshake preserves binary secrets through JSON serializatio
     assert driver.randomScalar() != new BigInteger(v.x)
 }
 test("Authentication failure drops all queued work and never publishes success") {
-    driver.initialize(); requests.clear(); events.clear(); driver.refresh(); driver.on()
+    driver.resetSession(); requests.clear(); events.clear(); driver.refresh(); driver.on()
     driver.tpapResponse(response([error_code: -1501]), requests.last().token)
     assert events.commsError == "true" && !events.containsKey("switch")
     assert state.queue.empty && state.session == null && state.handshake == null
     assert state.authBlocked
     clock += 3600000L
     int count = requests.size()
-    driver.poll(); driver.on()
+    driver.initialize(); driver.poll(); driver.on()
     assert requests.size() == count : "Authentication failure must not retry after cooldown"
     driver.resetSession()
     assert !state.authBlocked
 }
 test("TPAP access and lockout errors stop further logins until explicit reset") {
     [-2203, -2101].each { code ->
-        driver.initialize(); requests.clear(); driver.refresh()
+        driver.resetSession(); requests.clear(); driver.refresh()
         driver.tpapResponse(response([error_code: code]), requests.last().token)
         assert state.authBlocked && events.lastError.contains(code.toString())
         clock += 3600000L
@@ -265,7 +267,7 @@ test("TPAP access and lockout errors stop further logins until explicit reset") 
     }
 }
 test("Incorrect device confirmation never creates a usable session") {
-    driver.initialize(); events.clear(); requests.clear()
+    driver.resetSession(); events.clear(); requests.clear()
     state.active = [id: 1234, stage: "share", host: settings.deviceIp, command: [method: "get_device_info", params: [:]]]
     state.handshake = [shared: v.shared, confirm: v.devConfirm, dac: false, port: 80]
     driver.tpapResponse(response([error_code: 0, result: [dev_confirm: driver.b64(new byte[32]), sessionId: "x", start_seq: 1]]), [id: 1234, stage: "share"])
@@ -273,7 +275,7 @@ test("Incorrect device confirmation never creates a usable session") {
     assert events.commsError == "true" && !events.containsKey("switch")
 }
 test("Corrupted secure response cannot publish a device event") {
-    driver.initialize(); events.clear(); requests.clear()
+    driver.resetSession(); events.clear(); requests.clear()
     state.session = [key: v.key, nonce: v.nonce, host: settings.deviceIp, port: 80, sid: "test", seq: 7, expires: clock + 60000]
     driver.refresh()
     byte[] info = JsonOutput.toJson([error_code: 0, result: [device_on: true]]).bytes
@@ -284,7 +286,7 @@ test("Corrupted secure response cannot publish a device event") {
 }
 test("Expired or exhausted session reconnects before sending a command") {
     [expires: clock - 1, seq: 0x100000000L].each { k, value ->
-        driver.initialize(); requests.clear()
+        driver.resetSession(); requests.clear()
         state.session = [key: v.key, nonce: v.nonce, host: settings.deviceIp,
                          port: 80, sid: "old-session", seq: 1, expires: clock + 60000] + [(k): value]
         driver.off()
@@ -296,6 +298,21 @@ test("A transport exception never logs session URLs or credentials") {
     assert !warnings.last().contains("SECRET")
     assert !warnings.last().contains(settings.tpapPassword)
 }
+test("Overlapping polls share the write verification and unchanged state stays quiet") {
+    driver.resetSession(); requests.clear(); events.clear()
+    state.session = [key:v.key, nonce:v.nonce, host:settings.deviceIp, port:80, sid:"test", seq:7, expires:clock+60000]
+    driver.on(); driver.refresh()
+    assert state.queue.empty
+    [[:], [device_on:true, brightness:62], [device_on:true, brightness:62], [device_on:false, brightness:-1]].eachWithIndex { info, i ->
+        if (i >= 2) driver.refresh()
+        published.clear()
+        byte[] body = JsonOutput.toJson([error_code:0, result:info]).bytes
+        byte[] packet = driver.cat([driver.u32(7+i), driver.ccmEncrypt(key, driver.nonceFor(nonce,7+i),body)])
+        driver.tpapResponse(response(null,200,driver.b64(packet)),requests.last().token)
+        if (i == 2) assert published.empty && !jobs.drainQueue && !state.active
+    }
+    assert events.switch == "on" && events.level == 62 && events.commsError == "true"
+}
 println "Offline tests passed: " + checks
 
 if (args && args[0] == "--live") {
@@ -304,7 +321,7 @@ if (args && args[0] == "--live") {
     settings.tpapUsername = args[2]
     settings.tpapPassword = new BufferedReader(new InputStreamReader(System.in, "UTF-8")).readLine()
     requests.clear(); events.clear(); warnings.clear()
-    driver.initialize()
+    driver.resetSession()
     driver.refresh()
     int liveExit = 0
     try {

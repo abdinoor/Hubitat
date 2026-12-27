@@ -1,4 +1,4 @@
-# Tuya LAN Device 1.1.1
+# Tuya LAN Device 1.1.2
 
 Standalone Hubitat driver for the existing Tuya 3.3 AES-ECB/CRC32 devices.
 Existing preference names, device identities, and DP mapping are preserved:

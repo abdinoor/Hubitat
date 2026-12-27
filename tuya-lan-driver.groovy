@@ -72,7 +72,7 @@ metadata {
 @Field static final int SUFFIX              = 0x0000AA55
 
 
-@Field static final String VERSION = "1.1.1"
+@Field static final String VERSION = "1.1.2"
 @Field static final int MAX_FRAME_BYTES = 65536
 
 def installed() { initialize() }
@@ -196,22 +196,25 @@ private void failTuya(String reason) {
     state.tuyaQueue = []
     state.tuyaRx = ""
     unschedule("tuyaTimedOut")
-    sendEvent(name: "commsError", value: "true")
-    sendEvent(name: "lastError", value: reason)
+    if (device.currentValue("commsError") != "true") sendEvent(name: "commsError", value: "true")
+    if (device.currentValue("lastError") != reason) sendEvent(name: "lastError", value: reason)
     LOG.warn reason + "; no automatic command replay"
 }
 def parse(message) {
     try {
         String chunk = parseMessage(message)
         if (!chunk) return
-        List frames = splitTuyaFrames(chunk)
-        for (String frame : frames) {
-            Map decoded = extractPayload(frame.decodeHex())
+        // An ACK can trigger a new query. No frame already received can answer that query.
+        def requestSeq = state.tuyaPending?.seq
+        for (Map decoded : splitTuyaFrames(chunk)) {
             Map pending = state.tuyaPending
-            boolean matches = pending && (decoded.seq == pending.seq ||
-                (decoded.seq == 0 && decoded.command == STATUS))
+            boolean status = decoded.command == STATUS
+            boolean matches = pending && pending.seq == requestSeq && (
+                (decoded.seq == pending.seq && decoded.command == (pending.stage == "control" ? CONTROL : DP_QUERY)) ||
+                (status && (decoded.seq == 0 || decoded.seq == pending.seq)))
+            if (!matches && !status) continue
             if (decoded.returnCode != 0) {
-                if (matches) failTuya("Device rejected command (code " + decoded.returnCode + ")")
+                if (matches && decoded.seq == pending.seq) failTuya("Device rejected command (code " + decoded.returnCode + ")")
                 continue
             }
             Map info = [:]
@@ -222,6 +225,9 @@ def parse(message) {
             }
             // Publish only validated device reports, including unsolicited status.
             if (info.dps instanceof Map) updateStatus(info)
+            // A partial or stale push is not a negative response to a write.
+            if (matches && status && pending.stage == "query" && pending.wanted &&
+                !pending.wanted.every { k, v -> info.dps?.get(k) == v }) continue
             if (!matches) continue
             if (pending.stage == "control") {
                 unschedule("tuyaTimedOut")
@@ -233,9 +239,9 @@ def parse(message) {
                 unschedule("tuyaTimedOut")
                 state.tuyaPending = null
                 closeTuyaSocket()
-                sendEvent(name: "commsError", value: "false")
-                sendEvent(name: "lastError", value: "none")
-                runInMillis(50, "drainTuyaQueue")
+                if (device.currentValue("commsError") != "false") sendEvent(name: "commsError", value: "false")
+                if (device.currentValue("lastError") != "none") sendEvent(name: "lastError", value: "none")
+                if (state.tuyaQueue) runInMillis(50, "drainTuyaQueue")
             }
         }
     } catch (Exception e) { failTuyaSafe(e) }
@@ -256,13 +262,13 @@ String parseMessage(String message) {
     if (ascii ==~ /(?i)[0-9a-f]+/ && ascii.length() % 2 == 0) return ascii.toLowerCase()
     return raw.encodeHex().toString()
 }
-List<String> splitTuyaFrames(String chunk) {
+List<Map> splitTuyaFrames(String chunk) {
     checkTuya(chunk != null && chunk.length() % 2 == 0 && chunk ==~ /(?i)[0-9a-f]*/, "Invalid hex response")
     String old = now() - ((state.tuyaRxAt ?: 0) as Long) <= 15000L ? (state.tuyaRx ?: "") : ""
     String buffer = old + chunk.toLowerCase()
     checkTuya(buffer.length() <= MAX_FRAME_BYTES * 4, "Receive buffer limit exceeded")
     state.tuyaRxAt = now()
-    List<String> frames = []
+    List<Map> frames = []
     while (buffer) {
         int prefix = buffer.indexOf("000055aa")
         if (prefix < 0) {
@@ -282,8 +288,7 @@ List<String> splitTuyaFrames(String chunk) {
         if (buffer.length() < fullLength) break
         String frame = buffer.substring(0, fullLength)
         // Validate framing and CRC before yielding anything to decryption.
-        extractPayload(frame.decodeHex())
-        frames << frame
+        frames << extractPayload(frame.decodeHex())
         buffer = buffer.substring(fullLength)
     }
     state.tuyaRx = buffer
@@ -327,10 +332,16 @@ String decryptPayload(String hex, byte[] key) {
 def updateStatus(Map response) {
     Map dps = response.dps
     if (!(dps instanceof Map)) return
-    if (dps["1"] instanceof Boolean) sendEvent(name: "switch", value: dps["1"] ? "on" : "off")
+    if (dps["2"] != null) {
+        checkTuya(dps["2"] instanceof Number && dps["2"] >= 0 && dps["2"] <= 1000, "Invalid brightness report")
+    }
+    if (dps["1"] instanceof Boolean) {
+        String power = dps["1"] ? "on" : "off"
+        if (device.currentValue("switch") != power) sendEvent(name: "switch", value: power)
+    }
     if (dps["2"] instanceof Number) {
-        checkTuya(dps["2"] >= 0 && dps["2"] <= 1000, "Invalid brightness report")
-        sendEvent(name: "level", value: (dps["2"] / 10).intValue())
+        int level = (dps["2"] / 10).intValue()
+        if (device.currentValue("level") != level) sendEvent(name: "level", value: level)
     }
 }
 def sendLanCmd(int seq, int command, String payload) {

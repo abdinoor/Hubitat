@@ -1,6 +1,6 @@
 # Tapo KLAP LAN driver
 
-Version 1.1.0 retains the existing driver name and preference keys. No bridge is
+Version 1.1.1 retains the existing driver name and preference keys. No bridge is
 required. This is separate from the TPAP driver; do not change Island's TPAP
 assignment to use it.
 
@@ -28,13 +28,14 @@ assignment to use it.
 
 Save the new source in the existing **Tapo KLAP LAN Device** driver entry.
 On each assigned device, use **Initialize** or **Reset Session** once after the
-upgrade. Both apply the existing preferences and start a read, not a device reboot
-or factory reset. Do not change working credentials.
+upgrade. Both apply existing preferences. Initialize starts a read when
+authentication and cooldown rules permit. Do not change working credentials.
 
 Failed/ambiguous requests discard queued work and the session, without replaying
 commands. Ordinary failures impose a five-minute cooldown. A refused handshake
-or challenge mismatch blocks authentication until Save Preferences, Initialize,
-or Reset Session; investigate settings/protocol compatibility before resetting.
+or challenge mismatch blocks authentication until Save Preferences
+or Reset Session. Initialize preserves lockouts and cooldowns.
+Investigate settings and protocol compatibility before resetting.
 Polling is bounded to 30–3600 seconds. Sessions are renewed after ten minutes or
 before signed sequence exhaustion. Successful reads set commsError=false and
 lastError=none.

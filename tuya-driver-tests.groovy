@@ -14,9 +14,11 @@ Map socketAddress=[:]
 long clock=1000000L
 boolean throwSend=false
 boolean throwConnect=false
-driver.binding=new Binding([state:state,settings:settings,now:{->clock},metadata:{Closure c->},
+List published = []
+driver.binding=new Binding([device: [currentValue: { String k -> events[k] }],
+    state:state,settings:settings,now:{->clock},metadata:{Closure c->},
     getDataValue:{String k->data[k]},updateDataValue:{String k,String v->data[k]=v},removeDataValue:{String k->data.remove(k)},
-    sendEvent:{Map e->events[e.name]=e.value},
+    sendEvent:{Map e->published << e.name; events[e.name]=e.value},
     sendHubCommand:{a->assert false:'Production must use binary rawSocket, not HubAction'},
     interfaces:[rawSocket:[
         connect:{Map options,String host,int port->
@@ -63,7 +65,7 @@ test('Independent Python AES, outbound frames, CRC, return code and version head
 test('Installation is self-contained, persists address first and schedules polling') {
     driver.installed()
     assert sent.size()==1 && sent[0].options.destinationAddress=='192.0.2.2:6668' && jobs.poll.delay==60
-    assert data.driverVersion=='1.1.1' && !data.containsKey('localKey') && !events.containsKey('localKey')
+    assert data.driverVersion=='1.1.2' && !data.containsKey('localKey') && !events.containsKey('localKey')
 }
 test('Successful read publishes confirmed state and clears errors') {
     finishRead(); assert events.switch=='off' && events.level==62 && events.commsError=='false' && events.lastError=='none'
@@ -73,12 +75,13 @@ test('Request sequences increment and survive persistence/reconfiguration') {
     fresh();finishRead();serialized();driver.refresh();finishRead();driver.updated()
     assert sent.collect{Long.parseLong(it.message.substring(8,16),16)}==[1L,2L,3L]
 }
+def decoded = { hex -> driver.extractPayload(hex.decodeHex()) }
 test('Every byte boundary can split a frame, including its prefix and header') {
     for(int i=2;i<v.response.length();i+=2){
         state.tuyaRx='';state.tuyaRxAt=clock
         assert driver.splitTuyaFrames(v.response.substring(0,i)).empty
         serialized()
-        assert driver.splitTuyaFrames(v.response.substring(i))==[v.response]
+        assert driver.splitTuyaFrames(v.response.substring(i))==[decoded(v.response)]
         assert state.tuyaRx==''
     }
 }
@@ -91,17 +94,17 @@ test('Fragmented parse publishes nothing until the complete response arrives') {
 }
 test('Concatenated frames and a trailing incomplete frame are buffered correctly') {
     state.tuyaRx=''
-    assert driver.splitTuyaFrames(v.ack+v.status+v.response.substring(0,20))==[v.ack,v.status]
-    assert driver.splitTuyaFrames(v.response.substring(20))==[v.response]
+    assert driver.splitTuyaFrames(v.ack+v.status+v.response.substring(0,20))==[decoded(v.ack),decoded(v.status)]
+    assert driver.splitTuyaFrames(v.response.substring(20))==[decoded(v.response)]
 }
 test('Noise is discarded while a split prefix is preserved') {
     state.tuyaRx=''
     assert driver.splitTuyaFrames('deadbeef0000aa550000').empty
-    assert driver.splitTuyaFrames(v.response.substring(4))==[v.response]
+    assert driver.splitTuyaFrames(v.response.substring(4))==[decoded(v.response)]
 }
 test('Stale incomplete data expires instead of contaminating a new request') {
     state.tuyaRx='';driver.splitTuyaFrames(v.response.substring(0,40));clock+=16000
-    assert driver.splitTuyaFrames(v.response)==[v.response]
+    assert driver.splitTuyaFrames(v.response)==[decoded(v.response)]
 }
 test('CRC, prefix, suffix, and length corruption never update device state') {
     [0,15,v.response.length().intdiv(2)-8,v.response.length().intdiv(2)-1].each { index->
@@ -197,5 +200,26 @@ test('Initialize and uninstall close sockets and remove temporary diagnostics') 
     assert !state.containsKey('tuyaDiagnosticPacket') && !state.containsKey('tuyaDiagnosticTransport')
     assert state.tuyaSocketOpen
     driver.uninstalled();assert !state.tuyaSocketOpen && jobs.isEmpty()
+}
+test('A push bundled with an ACK and a partial push cannot fail a pending level read') {
+    fresh(); finishRead(); driver.setLevel(45)
+    driver.parse(response(state.tuyaPending.seq,7) + response(0,8,['1':false]))
+    assert state.tuyaPending.stage == 'query' && events.commsError == 'false'
+    driver.parse(response(0,8,['1':true]))
+    assert state.tuyaPending && events.switch == 'on'
+    driver.parse(response(state.tuyaPending.seq,10,['1':true,'2':450]))
+    assert !state.tuyaPending && events.level == 45 && events.commsError == 'false'
+}
+test('Late query replies cannot overwrite state or complete a new request') {
+    fresh(); finishRead(); driver.refresh(); published.clear()
+    driver.parse(response(state.tuyaPending.seq-1,10,['1':true]))
+    assert state.tuyaPending && events.switch == 'off'
+    finishRead()
+    assert published.empty && !jobs.drainTuyaQueue
+}
+test('Invalid brightness cannot partially publish a switch change') {
+    fresh(); finishRead(); driver.refresh()
+    driver.parse(response(state.tuyaPending.seq,10,['1':true,'2':1001]))
+    assert events.switch == 'off' && events.commsError == 'true'
 }
 println 'Offline tests passed: '+count

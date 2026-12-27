@@ -60,15 +60,18 @@ XhBkdDAKBggqhkjOPQQDAgNJADBGAiEA+7j5jemtXcGYN0unH+9rjVhVAL7WrsOi
 -----END CERTIFICATE-----"""
 
 def installed() { initialize() }
-def updated() { initialize() }
+def updated() {
+    state.retryAfter = 0
+    state.authBlocked = false
+    initialize()
+}
+// Hub startup must not override a device lockout or transport cooldown.
 def initialize() {
     unschedule()
     state.queue = []
     state.active = null
     state.session = null
     state.handshake = null
-    state.retryAfter = 0
-    state.authBlocked = false
     state.serial = ((state.serial ?: 0) as Long) + 1L
     sendEvent(name: "connection", value: "TPAP LAN")
     try {
@@ -78,7 +81,7 @@ def initialize() {
         runIn(1, "poll")
     } catch (Exception e) { failSafe(e) }
 }
-def resetSession() { initialize() }
+def resetSession() { updated() }
 def refresh() { enqueue("get_device_info", [:]) }
 def on() { enqueue("set_device_info", [device_on: true]) }
 def off() { enqueue("set_device_info", [device_on: false]) }
@@ -109,7 +112,7 @@ void enqueue(String method, Map params) {
         return
     }
     List queue = state.queue ?: []
-    if (method == "get_device_info" && (queue.any { it.method == method } || state.active?.command?.method == method)) return
+    if (method == "get_device_info" && (state.active || queue)) return
     if (queue.size() >= 16) { log.warn "TPAP command queue full; command rejected"; return }
     queue << [method: method, params: params]
     state.queue = queue
@@ -168,17 +171,20 @@ def tpapResponse(response, Map token) {
             if (token.stage == "secure" && state.active.command.method == "set_device_info") {
                 sendSecure([method: "get_device_info", params: [:]], "verify")
             } else {
-                check(reply.result instanceof Map, "Device info missing")
+                check(reply.result instanceof Map && reply.result.device_on instanceof Boolean, "Device switch state missing")
+                def brightness = reply.result.brightness
+                check(brightness == null || (brightness instanceof Number && brightness >= 0 && brightness <= 100),
+                    "Invalid brightness report")
                 publishInfo(reply.result)
                 if (state.active.command.method == "set_device_info") {
                     Map wanted = state.active.command.params
                     check(wanted.every { k, v -> reply.result[k] == v }, "Command acknowledged but read-back did not match")
                 }
-                sendEvent(name: "commsError", value: "false")
+                if (device.currentValue("commsError") != "false") sendEvent(name: "commsError", value: "false")
                 // Hubitat does not persist an empty string as a cleared state.
-                sendEvent(name: "lastError", value: "none")
+                if (device.currentValue("lastError") != "none") sendEvent(name: "lastError", value: "none")
                 state.active = null
-                runInMillis(50, "drainQueue")
+                if (state.queue) runInMillis(50, "drainQueue")
             }
             return
         }
@@ -258,10 +264,11 @@ void sendSecure(Map command, String stage = "secure") {
     issue(stage, "http://" + session.host + ":" + session.port + "/stok=" + session.sid + "/ds", frame, true)
 }
 void publishInfo(Map info) {
-    if (info.device_on instanceof Boolean) sendEvent(name: "switch", value: info.device_on ? "on" : "off")
-    if (info.brightness instanceof Number) sendEvent(name: "level", value: info.brightness, unit: "%")
+    String power = info.device_on ? "on" : "off"
+    if (device.currentValue("switch") != power) sendEvent(name: "switch", value: power)
+    if (info.brightness instanceof Number && device.currentValue("level") != info.brightness) sendEvent(name: "level", value: info.brightness, unit: "%")
     [model: "model", fw_ver: "firmware", hw_ver: "hardware"].each { k, v ->
-        if (info[k] instanceof String) updateDataValue(v, info[k])
+        if (info[k] instanceof String && getDataValue(v) != info[k]) updateDataValue(v, info[k])
     }
 }
 void failSafe(Exception e) {
@@ -276,8 +283,8 @@ void fail(String reason) {
     state.queue = []
     state.retryAfter = now() + 300000L
     unschedule("requestTimedOut")
-    sendEvent(name: "commsError", value: "true")
-    sendEvent(name: "lastError", value: reason)
+    if (device.currentValue("commsError") != "true") sendEvent(name: "commsError", value: "true")
+    if (device.currentValue("lastError") != reason) sendEvent(name: "lastError", value: reason)
     log.warn "TPAP: " + reason + (state.authBlocked ? "; waiting for explicit Reset Session after investigation" : "; no automatic command replay (5-minute cooldown)")
 }
 
