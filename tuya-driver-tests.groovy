@@ -24,7 +24,7 @@ driver.binding=new Binding([device: [id:80,currentValue: { String k -> events[k]
         connect:{Map options,String host,int port->
             socketOps<<'connect'
             if(throwConnect)throw new IllegalStateException('secret: '+settings.localKey)
-            assert options.byteInterface==true && options.readDelay==150
+            assert options.byteInterface==true && options.readDelay==25
             socketAddress.destinationAddress=host+':'+port
         },
         sendMessage:{String message->
@@ -53,6 +53,20 @@ def response={long seq,int cmd,Map dps=null,int rc=0,boolean version=false->
     driver.packMessage(seq as Integer,cmd,bytes as byte[],v.key.bytes).encodeHex().toString()
 }
 def finishRead={->driver.parse(response(state.tuyaPending.seq,10,['1':false,'2':620]))}
+test('CRC matches independent reference for every table index and partial frames') {
+    def reference = new java.util.zip.CRC32()
+    byte[] vector = (0..255) as byte[]
+    for (int n = 0; n <= 256; n++) {
+        reference.reset()
+        reference.update(vector, 0, n)
+        assert (driver.calculateCRC32(vector, n) & 0xffffffffL) == reference.value
+        if (n < 256) {
+            reference.reset()
+            reference.update(n)
+            assert (driver.calculateCRC32([n] as byte[], 1) & 0xffffffffL) == reference.value
+        }
+    }
+}
 test('Frame CRC covers exactly the requested bytes, including signed byte values') {
     byte[] bytes = new byte[264]
     for (int i=0; i<bytes.length; i++) bytes[i]=(byte)i
@@ -74,7 +88,7 @@ test('Independent Python AES, outbound frames, CRC, return code and version head
 test('Installation is self-contained, persists address first and schedules polling') {
     driver.installed()
     assert sent.size()==1 && sent[0].options.destinationAddress=='192.0.2.2:6668' && jobs.poll.delay==42
-    assert data.driverVersion=='1.1.5' && !data.containsKey('localKey') && !events.containsKey('localKey')
+    assert data.driverVersion=='1.1.6' && !data.containsKey('localKey') && !events.containsKey('localKey')
 }
 test('Successful read publishes confirmed state and clears errors') {
     finishRead(); assert events.switch=='off' && events.level==62 && events.commsError=='false' && events.lastError=='none'
@@ -158,6 +172,20 @@ test('Rejected commands and read-back mismatches are reported as failures') {
     }
     assert events.switch=='off' && events.commsError=='true' && events.lastError.contains('read-back')
     assert sent.collect{decoded(it.message).command}==[10,7,10,10,10]
+}
+test('Cancelled watchdogs cannot abort a later stage or a completed transaction') {
+    fresh()
+    Map read = jobs.tuyaTimedOut.data
+    finishRead()
+    assert !jobs.tuyaTimedOut
+    driver.tuyaTimedOut(read)
+    assert !state.tuyaPending && events.commsError == 'false'
+    driver.on()
+    Map control = jobs.tuyaTimedOut.data
+    driver.parse(response(state.tuyaPending.seq,7))
+    assert state.tuyaPending.stage == 'query'
+    driver.tuyaTimedOut(control)
+    assert state.tuyaPending.stage == 'query' && events.commsError == 'false'
 }
 test('Delayed verification succeeds once and stale jobs cannot replay writes') {
     fresh();finishRead();driver.on();driver.parse(response(state.tuyaPending.seq,7));finishRead()

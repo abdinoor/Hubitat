@@ -1,4 +1,4 @@
-# Tuya LAN Device 1.1.4
+# Tuya LAN Device 1.1.6
 
 Standalone Hubitat driver for the existing Tuya 3.3 AES-ECB/CRC32 devices.
 Existing preference names, device identities, and DP mapping are preserved:
@@ -104,3 +104,41 @@ The driver builds each request in one buffer and calculates the frame CRC
 without copying the entire packet. Repeated failed status reads slow scheduled
 polls without changing the saved interval. A successful read restores normal
 polling. See the [hub benchmark](LAN-BENCHMARK.md) for results and limitations.
+
+## Refresh timing on the C-7 · December 27
+
+Version 1.1.6 changes the socket read delay from 150 to 25 ms and processes
+one byte per CRC lookup. The parser still waits for complete validated
+frames. The transaction keeps its 12-second timeout, and completed reads
+cancel it. A trial retaining idle timeout callbacks increased the number
+of scheduled jobs and showed no reliable saving.
+
+Four on-hub comparisons each checked eight prefixes of a 160-byte test
+buffer, lengths 160 through 153. The older CRC loop took 10 ms per batch.
+The byte lookup took 6–8 ms, median 7 ms. Offline tests check each possible
+single byte against the Java reference and every prefix of a 256-byte vector.
+
+Hubitat runtime varies with socket connection time. In four instrumented
+Basement Stairs reads, address validation and connection took 37–126 ms.
+In separate batches of ten warm reads, the original driver used 865 ms
+and the revised driver used 1082 ms, both over 20 calls. A second pair of
+12-read batches on Kitchen Hall used 1228 and 1415 ms respectively over
+24 calls each. The Basement windows in that run included scheduled work.
+
+To reduce timing bias, a temporary instrumented driver selected the old
+or new CRC and socket delay by sequence number in a repeating ABBA order.
+The table uses the last ten completed samples per device and variant.
+Elapsed time spans entry to refresh through handling the corresponding
+report. Handler time adds the synchronous portions of refresh and parse,
+including socket connection time. All values are medians in ms.
+
+| Device | Elapsed before | Elapsed after | Handler before | Handler after |
+| --- | ---: | ---: | ---: | ---: |
+| Basement Stairs | 245.5 | 204 | 88.5 | 114 |
+| Kitchen Hall | 288.5 | 227.5 | 133.5 | 128.5 |
+
+One revised Basement sample took 3270 ms, including 3139 ms in the
+handlers. It is included above. Typical replies arrived sooner, but
+neither lower aggregate hub runtime nor better worst-case latency has
+been established. The production source was restored and compared
+with the repository after testing. For rollback use the driver in c0ab316.

@@ -42,7 +42,7 @@ metadata {
 	}
 }
 
-@Field static final String VERSION = "1.1.2"
+@Field static final String VERSION = "1.1.3"
 
 def installed() {
     sendEvent(name: "connection", value: "LAN")
@@ -54,6 +54,7 @@ def updated() { configureLan(settings.rebootDev == true) }
 
 private void configureLan(boolean rebootRequested) {
     unschedule()
+    state.remove("verification")
     state.remove("awaitingStatus")
     state.remove("pollFailures")
     state.remove("lastCommand")
@@ -158,7 +159,7 @@ def setRelayState(onOff) {
     if (plug) command.context = [child_ids:[getDataValue("plugId") ?: plug]]
     // One coalesced status read even if the UDP acknowledgment is lost.
     if (sendCmd(JsonOutput.toJson(command))) {
-        runInMillis(250, "refresh")
+        verifyAfterWrite(onOff as Integer, null, 100)
     }
 }
 
@@ -175,9 +176,26 @@ def setLevel(level, transTime = 100) {
     }
     // Preserve this driver's millisecond transition argument. Read after the fade.
     int duration = transTime == null ? 100 : transTime as Integer
-    duration = Math.min(Integer.MAX_VALUE - 250, Math.max(0, duration))
+    duration = Math.min(Integer.MAX_VALUE - 100, Math.max(0, duration))
     if (sendCmd("""{"smartlife.iot.dimmer":{"set_dimmer_transition":{"brightness":${level},"duration":${duration}}}}""")) {
-        runInMillis(250 + duration, "refresh")
+        verifyAfterWrite(1, level as Integer, duration + 100)
+    }
+}
+
+// Coalesce bursts. An early sysinfo reply may still show the old level.
+// Allow one more read in that case, without replaying a write.
+private void verifyAfterWrite(int power, Integer level, int delay) {
+    state.verification = [power: power, level: level, due: now() + delay]
+    runInMillis(delay, "refresh")
+}
+
+private void checkReadback(int power, level) {
+    Map target = state.verification
+    if (!target || now() < target.due) return
+    state.remove("verification")
+    if (now() - target.due < 3000L &&
+        (power != target.power || (target.level != null && level != target.level))) {
+        runInMillis(250, "refresh")
     }
 }
 
@@ -314,6 +332,7 @@ def setSysInfo(status) {
         return
     }
     state.remove("awaitingStatus")
+    checkReadback(switchStatus as Integer, status.brightness)
     resumePolling()
     setCommsError(false)
 	def onOff = switchStatus == 1 ? "on" : "off"

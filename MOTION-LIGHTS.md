@@ -70,3 +70,36 @@ and save its installed settings again to rebuild subscriptions. The previous
 rules 165 and 166 had broken device references and need repair before use.
 For the earlier Tuya driver restore tuya-lan-driver.groovy from b0eb7b1 and
 initialize each Tuya device.
+
+## Confirmation timing on the C-7 · December 27
+
+The goal was to remove 100 ms from median Basement main and Powder Room
+confirmation without assuming a write succeeded. Kasa 1.1.3 asks for sysinfo
+100 ms after a relay write or the end of a transition, down from 250 ms.
+If the first eligible report still disagrees, the driver schedules one more
+read 250 ms later. It never repeats the write. This changes when the hub
+learns the result. The 100 ms default fade and room levels are unchanged.
+
+Three paired trials per version used temporary driver-entry timestamps and
+Hubitat switch events. Powder Room went from off to 62%. Basement main was
+turned on manually, which triggered the existing stairs automation. All
+three switches were restored after each trial. Times are medians in ms.
+
+| Interval | Before | Initial trial | Final |
+| --- | ---: | ---: | ---: |
+| Powder Room setLevel to on | 479 | 331 | 368 |
+| Basement main on command to on | 377 | 231 | 231 |
+| Basement main on command to stairs on | 1140 | 929 | 894 |
+| Stairs command to stairs on | 610 | 571 | 572 |
+
+The initial Tuya trial used a shorter socket delay and retained timeout
+callbacks. The final version cancels them and uses byte-wise CRC.
+These trials measured the manual path. Motion dispatch already
+sends both commands without waiting for the first report. No optical
+measurements were taken. A faster report alone cannot establish a faster
+physical fade.
+
+Three retained Basement zone activations followed the stairs sensor by
+46, 96 and 103 ms. None had a matching main sensor activation in the prior
+two seconds. The zone's 600-second clear timer does not delay these starts.
+Keep the zone to preserve occupancy and shutoff behavior.

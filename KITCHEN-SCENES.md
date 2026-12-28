@@ -104,3 +104,35 @@ double tap changed four loads between 2% and 22%. The initial state was
 restored. The test used Hubitat's Push and Double Tap commands and excludes
 physical recognition and Z-Wave travel. Runs during driver deployment
 were excluded because compilation overlapped gesture handling.
+
+## ZEN34 radio and gesture check · December 27
+
+The C-7 Z-Wave Details snapshot showed both remotes as OK with direct
+100 kbps routes, zero route changes and zero reported packet errors.
+Message counts were 62 and 58. Average RTT was blank for both. These
+counters cannot time a finger press or isolate one-way radio transit.
+Both still report firmware 2.0. The newer parameter 6 described above
+would also suppress the double taps used here. Keep multi-tap enabled.
+
+One Night sequence per remote used Hubitat Push up, Double Tap up,
+Double Tap down and Push down. All four lit loads went from 2% to 22%
+and back. All seven loads returned to their initial states. Times in ms
+start at the Hubitat event. The last switch change can precede the last
+command because some targets are already off.
+
+| Remote | Action | First command | Last command | Last changed switch or level |
+| --- | --- | ---: | ---: | ---: |
+| 77 | Up | 118 | 420 | 400 |
+| 77 | Double up | 59 | 153 | 222 |
+| 77 | Double down | 56 | 206 | 274 |
+| 77 | Down | 69 | 375 | 477 |
+| 131 | Up | 66 | 393 | 345 |
+| 131 | Double up | 61 | 199 | 253 |
+| 131 | Double down | 61 | 135 | 260 |
+| 131 | Down | 57 | 250 | 398 |
+
+One of the two up gestures exceeded the 400 ms dispatch goal by 20 ms.
+These runs overlapped other hub work. To measure end-to-end response,
+record the paddle and a load in one high-frame-rate video and compare
+press-to-first-light times with the hub event intervals for the same
+gestures. A synthetic press cannot supply that starting timestamp.

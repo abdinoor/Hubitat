@@ -21,9 +21,10 @@ Map data = [deviceIP:'192.0.2.1']
 List sent = [], published = []
 Map watchdog=[:]
 boolean failSend = false
+long clock = 103000L
 driver.binding = new Binding([
     state:state, settings:settings, metadata:{ Closure c -> },
-    now:{-> 103000L}, device:[id:107,displayName:'Fixture', currentValue:{ k -> events[k] }],
+    now:{-> clock}, device:[id:107,displayName:'Fixture', currentValue:{ k -> events[k] }],
     getDataValue:{ k -> data[k] }, updateDataValue:{ k,v -> data[k]=v },
     runIn:{ delay,name,opts=[:] -> jobs[name]=delay*1000; if(name=="statusTimedOut")watchdog=opts.data }, runInMillis:{ delay,name -> jobs[name]=delay },
     unschedule:{ String name=null -> if (name) jobs.remove(name); else jobs.clear() }, parseLanMessage:{ m -> m },
@@ -73,7 +74,7 @@ test('Unchanged reports generate no duplicate events') {
 test('Zero level sends off and waits for confirmed status') {
     driver.setLevel(0)
     assert command().system.set_relay_state.state==0 && events.switch=='on'
-    assert jobs.refresh==250
+    assert jobs.refresh==100
     int before=sent.size()
     reply([system:[set_relay_state:[err_code:0]]])
     assert sent.size()==before
@@ -84,7 +85,7 @@ test('Zero level sends off and waits for confirmed status') {
 }
 test('Lost ACK still triggers a read and a missing status times out without replay') {
     driver.on()
-    assert jobs.remove('refresh')==250
+    assert jobs.remove('refresh')==100
     driver.refresh()
     assert jobs.statusTimedOut==10000 && command().system.get_sysinfo==[:]
     int before=sent.size(); driver.statusTimedOut(watchdog)
@@ -102,9 +103,35 @@ test('Completed and superseded watchdogs do not flag communication errors') {
 test('Dimming waits until after the transition for a status read') {
     driver.setLevel(140,500)
     assert command()['smartlife.iot.dimmer'].set_dimmer_transition==[brightness:100,duration:500]
-    assert jobs.refresh==750 && events.switch=='off'
+    assert jobs.refresh==600 && events.switch=='off'
     driver.refresh(); report([relay_state:1,brightness:100])
     assert events.switch=='on' && events.level==100
+}
+test('Early stale dimmer status gets one extra read and no write replay') {
+    driver.setLevel(62)
+    assert jobs.remove('refresh') == 200
+    report([relay_state:0,brightness:20])
+    assert state.verification && !jobs.refresh
+    clock += 201
+    driver.refresh()
+    int count = sent.size()
+    report([relay_state:1,brightness:20])
+    assert jobs.remove('refresh') == 250 && events.level == 20
+    report([relay_state:1,brightness:20])
+    assert !jobs.refresh && !state.verification && sent.size() == count
+}
+test('A newer relay command replaces the pending dimmer target') {
+    driver.setLevel(50,500)
+    driver.off()
+    assert jobs.remove('refresh') == 100
+    clock += 101
+    report([relay_state:0,brightness:20])
+    assert !jobs.refresh && !state.verification
+    driver.on()
+    clock += 101
+    jobs.remove('refresh')
+    report([relay_state:1])
+    assert !jobs.refresh && !state.verification
 }
 test('A failed write never replays or reports success') {
     failSend=true; int before=sent.size(); driver.off(); failSend=false
