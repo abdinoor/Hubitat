@@ -19,12 +19,13 @@ def driver = new GroovyShell(loader).parse(new File('kasa-lan-driver.groovy'))
 Map state = [:], settings = [manualIp:'192.0.2.2', pollRefresh:60], jobs = [:], events = [:]
 Map data = [deviceIP:'192.0.2.1']
 List sent = [], published = []
+Map watchdog=[:]
 boolean failSend = false
 driver.binding = new Binding([
     state:state, settings:settings, metadata:{ Closure c -> },
-    device:[displayName:'Fixture', currentValue:{ k -> events[k] }],
+    now:{-> 103000L}, device:[id:107,displayName:'Fixture', currentValue:{ k -> events[k] }],
     getDataValue:{ k -> data[k] }, updateDataValue:{ k,v -> data[k]=v },
-    runIn:{ delay,name -> jobs[name]=delay*1000 }, runInMillis:{ delay,name -> jobs[name]=delay },
+    runIn:{ delay,name,opts=[:] -> jobs[name]=delay*1000; if(name=="statusTimedOut")watchdog=opts.data }, runInMillis:{ delay,name -> jobs[name]=delay },
     unschedule:{ String name=null -> if (name) jobs.remove(name); else jobs.clear() }, parseLanMessage:{ m -> m },
     sendHubCommand:{ action -> sent << action; if (failSend) throw new IOException() },
     sendEvent:{ e -> published << e.name; events[e.name]=e.value },
@@ -46,6 +47,11 @@ def report = { Map m -> reply([system:[get_sysinfo:m]]) }
 int checks = 0
 def test = { String title, Closure body -> body(); checks++; println 'PASS '+title }
 
+test('Bulk decoding preserves UTF-8, leading zeros and sign padding') {
+    ['abc','éclair','🌙','\u0000\u0000x','\u0000',' '+('a'*4096)].each { value ->
+        assert driver.inputXOR(encode(value))==value
+    }
+}
 test('First refresh uses the saved address and preserves the poll interval') {
     driver.installed(); assert jobs.initialize == 1000
     driver.updated()
@@ -81,10 +87,17 @@ test('Lost ACK still triggers a read and a missing status times out without repl
     assert jobs.remove('refresh')==250
     driver.refresh()
     assert jobs.statusTimedOut==10000 && command().system.get_sysinfo==[:]
-    int before=sent.size(); driver.statusTimedOut()
+    int before=sent.size(); driver.statusTimedOut(watchdog)
     assert events.commsError=='true' && events.switch=='off' && sent.size()==before
     report([relay_state:0])
-    assert events.commsError=='false' && !jobs.statusTimedOut
+    assert events.commsError=='false' && !state.awaitingStatus
+}
+test('Completed and superseded watchdogs do not flag communication errors') {
+    driver.refresh(); Map old=watchdog
+    driver.refresh(); driver.statusTimedOut(old)
+    assert state.awaitingStatus && events.commsError=='false'
+    report([relay_state:0]); driver.statusTimedOut(watchdog)
+    assert !state.awaitingStatus && events.commsError=='false'
 }
 test('Dimming waits until after the transition for a status read') {
     driver.setLevel(140,500)
@@ -129,14 +142,14 @@ test('Bad addresses never receive a refresh and bad poll intervals fall back saf
 }
 test('Repeated timeouts back off, successful status restores normal polling') {
     settings.pollRefresh=300; driver.updated()
-    2.times { driver.statusTimedOut(); driver.poll() }
+    2.times { driver.statusTimedOut(watchdog); driver.poll() }
     assert jobs.poll==600000
-    driver.statusTimedOut(); driver.poll()
+    driver.statusTimedOut(watchdog); driver.poll()
     assert jobs.poll==900000 && data.pollRefresh=='300'
     driver.refresh(); report([relay_state:1])
     assert jobs.poll==300000 && events.commsError=='false' && !state.pollFailures
     settings.pollRefresh=1800; driver.updated()
-    3.times { driver.statusTimedOut(); driver.poll() }
+    3.times { driver.statusTimedOut(watchdog); driver.poll() }
     assert jobs.poll==1800000
 }
 println 'Offline tests passed: '+checks

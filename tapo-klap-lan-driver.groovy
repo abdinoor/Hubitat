@@ -18,6 +18,7 @@ metadata {
         capability "SwitchLevel"
         capability "Refresh"
         capability "Initialize"
+        command "alignPolling"
         command "resetSession"
         attribute "lastError", "string"
 		attribute "connection", "string"
@@ -53,7 +54,7 @@ metadata {
 	}
 }
 
-@Field static final String VERSION = "1.2.0"
+@Field static final String VERSION = "1.2.1"
 @Field static final int RENEW_PERIOD = 540
 @Field static final long SESSION_MS = 600000L
 
@@ -89,14 +90,31 @@ private void startKlap(boolean stagger) {
             runIn(1 + (klapPhaseSeconds().intdiv(18) as Integer), "poll")
         } else {
             refresh()
-            runIn(getRefreshSeconds(), "poll")
+            alignPolling()
         }
     } catch (Exception e) { klapFailSafe(e) }
 }
 def refresh() { sendKlapRequest("get_device_info", [:]) }
+
+// Standalone driver. See LAN-BENCHMARK.md for the fleet slot layout.
+// Correct drift against the normal period even while polls are backed off.
+private int pollDelay(int base, int interval) {
+    long id = device.id as Long
+    long slot = ((id * 7L + 44L) % 47L) * 50L
+    long phase = (slot.intdiv(47) * 6L + 1L) % base
+    long adjustment = phase - (now().intdiv(1000) % base)
+    if (adjustment > base.intdiv(2)) adjustment -= base
+    if (adjustment < -base.intdiv(2)) adjustment += base
+    return Math.min(2147483647L, interval + adjustment) as Integer
+}
+
 def poll() {
+    alignPolling()
     refresh()
-    runIn(getRefreshSeconds(), "poll")
+}
+def alignPolling() {
+    int interval = getRefreshSeconds()
+    runIn(pollDelay(interval, interval), "poll")
 }
 // Share TPAP's nine-minute clock. This coprime stride and offset place
 // the current KLAP devices between TPAP slots without a shared coordinator.

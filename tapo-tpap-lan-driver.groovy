@@ -23,6 +23,7 @@ metadata {
         capability "SwitchLevel"
         capability "Refresh"
         capability "Initialize"
+        command "alignPolling"
         attribute "connection", "string"
         attribute "commsError", "string"
         attribute "lastError", "string"
@@ -96,9 +97,26 @@ def setLevel(level, duration = null) {
     if (value == 0) off()
     else enqueue("set_device_info", [device_on: true, brightness: value])
 }
+
+// Standalone driver. See LAN-BENCHMARK.md for the fleet slot layout.
+// Correct drift against the normal period even while polls are backed off.
+private int pollDelay(int base, int interval) {
+    long id = device.id as Long
+    long slot = ((id * 3L + 15L) % 47L) * 50L
+    long phase = (slot.intdiv(47) * 6L + 1L) % base
+    long adjustment = phase - (now().intdiv(1000) % base)
+    if (adjustment > base.intdiv(2)) adjustment -= base
+    if (adjustment < -base.intdiv(2)) adjustment += base
+    return Math.min(2147483647L, interval + adjustment) as Integer
+}
+
 def poll() {
+    alignPolling()
     refresh()
-    runIn(Math.max(30, Math.min(3600, (settings.pollSeconds ?: 300) as Integer)), "poll")
+}
+def alignPolling() {
+    int interval = Math.max(30, Math.min(3600, (settings.pollSeconds ?: 300) as Integer))
+    runIn(pollDelay(interval, interval), "poll")
 }
 private int phaseSeconds() {
     // Coprime stride distributes nearby Hubitat device IDs across the period.

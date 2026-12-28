@@ -2,10 +2,10 @@
 // The installed Room Lighting mode table, with device names standing in for IDs.
 def app = new GroovyShell().parse(new File('Kitchen-Scene-Buttons.groovy'))
 Map brightness=[:], calls=[:], power=[:], state=[:], location=[mode:'Night']
-List subscriptions=[], warnings=[]
+List subscriptions=[], warnings=[], writes=[]
 def dimmer = { String name ->
     [id:name,displayName:name,currentValue:{ k -> k=='level' ? brightness[name] : (power[name] ?: 'off') },
-     off:{ -> calls[name]=0 }, setLevel:{ int level -> calls[name]=level }]
+     off:{ -> writes<<name; calls[name]=0 }, setLevel:{ int level -> writes<<name; calls[name]=level }]
 }
 Map settings=[enabled:false,paddles:['a','b'],accent:['island','sink','under'].collect(dimmer),
               counter:dimmer('counter'),middle:dimmer('middle'),hall:dimmer('hall'),mudroom:dimmer('mudroom')]
@@ -29,11 +29,14 @@ assert calls.isEmpty()
 def expected = [Dawn:[8,8,8,8,8,0,0],Day:[62,62,62,62,62,62,62],Evening:[32,32,32,0,0,32,30],Night:[2,2,2,2,0,0,null]]
 def order=['island','sink','under','counter','middle','hall','mudroom']
 expected.each { mode, levels ->
-    location.mode=mode; calls.clear(); app.pressed([value:'1']); flush()
+    location.mode=mode; calls.clear(); writes.clear(); app.pressed([value:'1'])
+    assert writes.count('island')==1 && jobs.size()==2
+    flush(); assert writes.size()==calls.size()
     assert order.collect { calls[it] } == levels
     assert calls.size()==levels.count { it!=null }
     assert state.active
-    calls.clear(); app.pressed([value:'2']); flush()
+    calls.clear(); writes.clear(); app.pressed([value:'2']); flush()
+    assert writes.size()==7
     assert calls.size()==7 && calls.values().every { it==0 } && !state.active
 }
 calls.clear(); app.pressed([value:'3']); assert calls.isEmpty()
@@ -46,7 +49,7 @@ assert calls.size()==7 && calls.values().every { it==0 }
 calls.clear(); app.pressed([value:'1']); calls.clear(); clock+=6000L; flush(); assert calls.isEmpty()
 power.putAll([island:'on',under:'on',middle:'on',mudroom:'on',hall:'on'])
 brightness.putAll([island:92,under:2,middle:65,mudroom:30,sink:20])
-app.adjust([value:'1']); flush(); assert calls==[island:100,under:22,middle:85]
+app.adjust([value:'1']); assert jobs*.group==['counter']; flush(); assert calls==[island:100,under:22,middle:85]
 calls.clear(); app.adjust([value:'2']); flush(); assert calls==[island:72,under:1,middle:45]
 calls.clear(); app.adjust([value:'3']); flush(); assert calls.isEmpty()
 settings.accent[0].setLevel={ level -> throw new IOException() }

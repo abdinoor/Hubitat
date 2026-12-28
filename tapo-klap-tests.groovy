@@ -82,7 +82,7 @@ test('Update saves the new IP before the first HTTP request and resets legacy st
     data.deviceIP='192.0.2.1'; fresh()
     assert data.deviceIP=='192.0.2.2' && requests.size()==1
     assert requests[0].params.uri=='http://192.0.2.2/app/handshake1'
-    assert state.klapSession==null && jobs.poll.delay==300
+    assert state.klapSession==null && (clock.intdiv(1000)+jobs.poll.delay)%300==1
 }
 test('Refresh coalesces while commands queue without parallel HTTP') {
     driver.refresh(); driver.refresh(); driver.on(); driver.off()

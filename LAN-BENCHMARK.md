@@ -86,3 +86,63 @@ over the relevant bytes with a four-bit lookup table.
 
 The 91 production-driver tests passed under Groovy 2.4.21 / Java 8 and
 Groovy 4.0.24 / Java 23. The 27 legacy Tuya tests also passed on Groovy 4.
+
+## Fleet polling and Kasa refresh follow-up · December 27
+
+Kasa 1.1.2 decodes the sysinfo response in bulk. Each successful read clears
+a token instead of deleting a scheduled job. The ten-second callback still
+runs, checks that its token belongs to the current outstanding read and
+returns immediately on success. There is one extra callback per successful
+read. Tracing showed that scheduling and then deleting a job dominated
+refresh cost. Changing only the decoder and retaining cancellation yielded
+medians of 52, 43 and 48 ms on the same three devices.
+
+| Kasa device | Original median ms | With bulk decode and token ms |
+| --- | ---: | ---: |
+| Basement | 52 | 19 |
+| Garage | 52 | 19 |
+| Powder Room | 57 | 19 |
+
+These are differences in cumulative Hubitat device runtime, including the
+timeout callback in the new implementation. Each pass discarded a warm-up.
+The baseline used seven two-call samples per device. The new pass used four
+three-call samples each except Basement, where one five-call window was
+excluded. Including that window changes the Basement median to 22 ms. These
+small samples measure processing cost, not visible response time. A live
+check confirmed that the healthy Basement device cleared its pending token
+before timeout while an unreachable Piano Light retained it until timeout.
+
+### Poll layout
+
+All four standalone drivers expose Align Polling. It replaces only the
+periodic poll job. It does not send a request, clear a session or reset
+failure counts. The initial correction can move one poll by up to half a
+normal interval in either direction. Later jobs correct drift against the
+same position on the hub clock. The existing Tapo startup spread and
+nine-minute renewal schedules are independent.
+
+For this installation 33 devices have a five-minute preference. Their IDs
+map to 47 positions spread over 50 six-second slots. Kasa and KLAP use a
+stride of seven with different offsets. TPAP uses a stride of three. These
+polls fall one second into each slot. Tuya uses the fourth second to fit its
+30, 60 and 180 second periods between them. The constants were selected for
+the installed IDs. Unrelated installs or new devices can have collisions.
+
+Before rollout the 33 devices shared 24 distinct positions with a peak of
+four at once. After Align Polling, the live schedule showed 33 distinct
+positions and 40 future polls. All 14 Tapo renewals were present. Four Kasa
+and four Tuya devices still had communication errors. Their polls retain
+exponential backoff. Scheduled times do not guarantee actual execution
+times when the hub is busy.
+
+Run `groovy fleet-poll-tests.groovy` from the project root. The fixture
+checks the current ID set across 45 minutes, covering 567 nominal reads,
+with a minimum gap of three seconds. It also checks late execution, backoff
+and overlap with each device's own renewal. Update the fixture when changing
+the device mix. For rollback restore all four driver sources from 2f2270f
+and initialize each during a quiet period to replace the jobs.
+
+A final check with aligned polling issued five refreshes each to Basement,
+Garage and Powder Room. Total runtimes were 160, 107 and 114 ms across
+15 calls per device, or 32, 21.4 and 22.8 ms per refresh. All three stayed
+healthy. These are batch means, separate from the single-refresh medians.

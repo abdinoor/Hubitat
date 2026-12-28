@@ -15,7 +15,7 @@ long clock=1000000L
 boolean throwSend=false
 boolean throwConnect=false
 List published = []
-driver.binding=new Binding([device: [currentValue: { String k -> events[k] }],
+driver.binding=new Binding([device: [id:80,currentValue: { String k -> events[k] }],
     state:state,settings:settings,now:{->clock},metadata:{Closure c->},
     getDataValue:{String k->data[k]},updateDataValue:{String k,String v->data[k]=v},removeDataValue:{String k->data.remove(k)},
     sendEvent:{Map e->published << e.name; events[e.name]=e.value},
@@ -73,8 +73,8 @@ test('Independent Python AES, outbound frames, CRC, return code and version head
 }
 test('Installation is self-contained, persists address first and schedules polling') {
     driver.installed()
-    assert sent.size()==1 && sent[0].options.destinationAddress=='192.0.2.2:6668' && jobs.poll.delay==60
-    assert data.driverVersion=='1.1.4' && !data.containsKey('localKey') && !events.containsKey('localKey')
+    assert sent.size()==1 && sent[0].options.destinationAddress=='192.0.2.2:6668' && jobs.poll.delay==42
+    assert data.driverVersion=='1.1.5' && !data.containsKey('localKey') && !events.containsKey('localKey')
 }
 test('Successful read publishes confirmed state and clears errors') {
     finishRead(); assert events.switch=='off' && events.level==62 && events.commsError=='false' && events.lastError=='none'
@@ -247,6 +247,7 @@ test('Invalid brightness cannot partially publish a switch change') {
 }
 test('Repeated read failures slow polling, but manual recovery restores the preference') {
     fresh()
+    clock=1522000L // Device 80's slot, 22 seconds into the minute.
     8.times { driver.tuyaTimedOut(jobs.tuyaTimedOut.data); driver.poll() }
     assert jobs.poll.delay==900 && data.pollRefresh=='60'
     driver.tuyaTimedOut(jobs.tuyaTimedOut.data)

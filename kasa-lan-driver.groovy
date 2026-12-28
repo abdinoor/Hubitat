@@ -12,6 +12,7 @@ metadata {
         capability "Switch"
         capability "Refresh"
         capability "Initialize"
+        command "alignPolling"
         capability "Switch Level"
 		attribute "connection", "string"
 		attribute "commsError", "string"
@@ -41,7 +42,7 @@ metadata {
 	}
 }
 
-@Field static final String VERSION = "1.1.1"
+@Field static final String VERSION = "1.1.2"
 
 def installed() {
     sendEvent(name: "connection", value: "LAN")
@@ -53,6 +54,7 @@ def updated() { configureLan(settings.rebootDev == true) }
 
 private void configureLan(boolean rebootRequested) {
     unschedule()
+    state.remove("awaitingStatus")
     state.remove("pollFailures")
     state.remove("lastCommand")
     state.remove("response")
@@ -68,39 +70,68 @@ private void configureLan(boolean rebootRequested) {
     if (device.currentValue("deviceIP") != ip) sendEvent(name: "deviceIP", value: ip)
     updateDataValue("driverVersion", VERSION)
     updateDataValue("pollRefresh", (settings.pollRefresh ?: getDataValue("pollRefresh") ?: 300).toString())
-    runIn(getRefreshSeconds(), "poll")
+    alignPolling()
     if (rebootRequested) reboot()
     else refresh()
 }
 
 def refresh() {
     if (sendCmd("""{"system":{"get_sysinfo":{}}}""")) {
-        runIn(10, "statusTimedOut")
+        // Successful replies clear a cheap token. Avoid a scheduler delete on
+        // every reply. Stale callbacks cannot fail a newer or completed read.
+        long token = ((state.statusSerial ?: 0L) as Long) + 1L
+        state.statusSerial = token
+        state.awaitingStatus = token
+        runIn(10, "statusTimedOut", [overwrite:false, data:[serial:token]])
     } else if (!state.invalidAddress) {
-        statusTimedOut()
+        recordTimeout()
     }
 }
 
-def statusTimedOut() {
+def statusTimedOut(Map token = [:]) {
+    if (!state.awaitingStatus || token.serial != state.awaitingStatus) return
+    recordTimeout()
+}
+
+private void recordTimeout() {
+    state.remove("awaitingStatus")
     state.pollFailures = Math.min(6, ((state.pollFailures ?: 0) as Integer) + 1)
     setCommsError(true)
 }
 
+
+// Standalone driver. See LAN-BENCHMARK.md for the fleet slot layout.
+// Correct drift against the normal period even while polls are backed off.
+private int pollDelay(int base, int interval) {
+    long id = device.id as Long
+    long slot = ((id * 7L + 19L) % 47L) * 50L
+    long phase = (slot.intdiv(47) * 6L + 1L) % base
+    long adjustment = phase - (now().intdiv(1000) % base)
+    if (adjustment > base.intdiv(2)) adjustment -= base
+    if (adjustment < -base.intdiv(2)) adjustment += base
+    return Math.min(2147483647L, interval + adjustment) as Integer
+}
+
 def poll() {
+    alignPolling()
+    refresh()
+}
+
+def alignPolling() {
     // Back off only periodic reads. Never defer a user command or shorten a longer preference.
-    int interval = getRefreshSeconds()
+    int base = getRefreshSeconds()
+    int interval = base
     int failures = (state.pollFailures ?: 0) as Integer
     if (interval < 900 && failures >= 2) {
         interval = Math.min(900, interval << (failures - 1))
     }
-    runIn(interval, "poll")
-    refresh()
+    runIn(pollDelay(base, interval), "poll")
 }
 
 private void resumePolling() {
     if (state.pollFailures) {
         state.remove("pollFailures")
-        runIn(getRefreshSeconds(), "poll")
+        alignPolling()
     }
 }
 
@@ -282,7 +313,7 @@ def setSysInfo(status) {
         handleCommsError()
         return
     }
-    unschedule("statusTimedOut")
+    state.remove("awaitingStatus")
     resumePolling()
     setCommsError(false)
 	def onOff = switchStatus == 1 ? "on" : "off"
@@ -319,13 +350,18 @@ private String outputXOR(String command) {
 
 private String inputXOR(String payload) {
     byte[] bytes = payload.decodeHex()
-    int key = 0xAB
-    for (int i = 0; i < bytes.length; i++) {
-        int next = bytes[i] & 255
-        bytes[i] = (byte) (next ^ key)
-        key = next
-    }
-    return new String(bytes, "UTF-8")
+    if (!bytes.length) return ""
+    // Each byte uses the previous wire byte, with 0xAB for the first.
+    // Bulk operations avoid a Groovy sandbox call per byte of sysinfo.
+    BigInteger previous = new BigInteger(1, bytes).shiftRight(8)
+    bytes[0] = (byte) (bytes[0] ^ 0xAB)
+    byte[] plain = new BigInteger(1, bytes).xor(previous).toByteArray()
+    // Preserve exact width across BigInteger sign padding and leading zeros.
+    if (plain.length == bytes.length) return new String(plain, "UTF-8")
+    byte[] fixed = new byte[bytes.length]
+    int count = Math.min(plain.length, bytes.length)
+    for (int j = 1; j <= count; j++) fixed[fixed.length - j] = plain[plain.length - j]
+    return new String(fixed, "UTF-8")
 }
 
 @Field private final Map LOG = [

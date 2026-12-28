@@ -103,8 +103,18 @@ private void applyScene(String mode) {
 private void sendScene(Map levels) {
     long issued = now()
     atomicState.scene = issued
-    ["hall", "counter"].each { group ->
-        runInMillis(1, "sendGroup", [overwrite:false, data:[issued:issued, group:group, levels:levels]])
+    // Start the slower hall socket first. On partial adjustments omit idle
+    // groups so the button handler can reach the accent lights sooner.
+    if ([settings.hall, settings.mudroom].any { levels.containsKey(it.id.toString()) }) {
+        runInMillis(1, "sendGroup", [overwrite:false, data:[issued:issued, group:"hall", levels:levels]])
+    }
+    if (settings.enabled && levels.size() >= 6 && atomicState.scene == issued) {
+        def first = settings.accent[0]
+        def level = levels.remove(first.id.toString())
+        if (level != null) dispatch(first, level as Integer)
+    }
+    if ([settings.counter, settings.middle].any { levels.containsKey(it.id.toString()) }) {
+        runInMillis(1, "sendGroup", [overwrite:false, data:[issued:issued, group:"counter", levels:levels]])
     }
     sendGroup([issued:issued, group:"accent", levels:levels])
 }

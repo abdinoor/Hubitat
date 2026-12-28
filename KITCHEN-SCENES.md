@@ -78,3 +78,29 @@ Lights. Keep only one single-press handler active. The Tapo driver works with
 either handler. To return to the previous driver as well, restore
 `tapo-tpap-lan-driver.groovy` from `3a0a38a` and Initialize each Tapo device
 to remove the new renewal jobs.
+
+## Zooz dispatch follow-up
+
+The two ZEN34 remotes reported firmware 2.0. The [Zooz change log](https://www.support.getzooz.com/kb/article/1101-zen34-remote-switch-change-log/)
+places parameter 6 in version 2.20. [Zooz's parameter description](https://www.support.getzooz.com/kb/article/996-zen34-remote-switch-advanced-settings/)
+says that disabling multi-tap also disables double taps. Both remotes retain
+their original settings and firmware.
+
+For scenes with at least six targets the app queues the Hall group, starts
+one accent write, and then queues Counter and sends the rest of the accents.
+Partial adjustments skip groups with no targets. An earlier experiment
+starting the accent before both jobs slowed double-tap completion.
+
+| Night action | First command before → after | Last command before → after | Last changed level before → after |
+| --- | ---: | ---: | ---: |
+| Single up | 79 → 60 ms | 292 → 309 ms | Already at target |
+| Double taps | 77 → 57.5 ms | 199.5 → 156 ms | 274 → 235 ms |
+
+The table uses medians for three single presses and six double taps per
+version with both remotes. Single up issued all six kitchen commands.
+The final single-up last commands took 289–380 ms. The selected order
+trades a slightly later last command for a faster first response. Each
+double tap changed four loads between 2% and 22%. The initial state was
+restored. The test used Hubitat's Push and Double Tap commands and excludes
+physical recognition and Z-Wave travel. Runs during driver deployment
+were excluded because compilation overlapped gesture handling.

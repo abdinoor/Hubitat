@@ -12,6 +12,7 @@ metadata {
         capability "Refresh"
         capability "Switch Level"
         capability "Initialize"
+        command "alignPolling"
         attribute "commsError", "string"
         attribute "lastError", "string"
         attribute "host", "string"
@@ -72,7 +73,7 @@ metadata {
 @Field static final int SUFFIX              = 0x0000AA55
 
 
-@Field static final String VERSION = "1.1.4"
+@Field static final String VERSION = "1.1.5"
 @Field static final int MAX_FRAME_BYTES = 65536
 
 def installed() { initialize() }
@@ -108,7 +109,7 @@ def initialize() {
         sendEvent(name: "host", value: ip)
         sendEvent(name: "port", value: portValue.toString())
         sendEvent(name: "gwId", value: id)
-        runIn(getRefreshSeconds(), "poll")
+        alignPolling()
         refresh()
     } catch (Exception e) { failTuyaSafe(e) }
 }
@@ -135,21 +136,38 @@ def setLevel(level, ramp = null, onTime = null) {
 }
 def refresh() { queueTuya(DP_QUERY, [:]) }
 def uninstalled() { unschedule(); closeTuyaSocket() }
+
+// Standalone driver. See LAN-BENCHMARK.md for the fleet slot layout.
+// Correct drift against the normal period even while polls are backed off.
+private int pollDelay(int base, int interval) {
+    long id = device.id as Long
+    long phase = ((id * 3L + id.intdiv(7) + 2L) * 6L + 4L) % base
+    long adjustment = phase - (now().intdiv(1000) % base)
+    if (adjustment > base.intdiv(2)) adjustment -= base
+    if (adjustment < -base.intdiv(2)) adjustment += base
+    return Math.min(2147483647L, interval + adjustment) as Integer
+}
+
 def poll() {
+    alignPolling()
+    refresh()
+}
+
+def alignPolling() {
     // Back off only periodic reads. Never defer a user command or shorten a longer preference.
-    int interval = getRefreshSeconds()
+    int base = getRefreshSeconds()
+    int interval = base
     int failures = (state.pollFailures ?: 0) as Integer
     if (interval < 900 && failures >= 2) {
         interval = Math.min(900, interval << (failures - 1))
     }
-    runIn(interval, "poll")
-    refresh()
+    runIn(pollDelay(base, interval), "poll")
 }
 
 private void resumePolling() {
     if (state.pollFailures) {
         state.remove("pollFailures")
-        runIn(getRefreshSeconds(), "poll")
+        alignPolling()
     }
 }
 private void queueTuya(int command, Map dps) {
