@@ -76,10 +76,20 @@ calls.clear(); app.adjust([value:'1']); flush(); report()
 assert state.preset=='Evening' && calls.counter==52 && !calls.containsKey('mudroom')
 brightness.sink=87
 press('1','b'); assert state.preset=='Day' && calls.sink==87 && calls.counter==64
-2.times {
-    press('1','a')
-    assert state.preset=='Full' && calls.size()==7 && calls.values().every { it==100 }
-}
+press('1','a')
+assert state.preset=='Full' && calls.size()==7 && calls.values().every { it==100 }
+def fullState = state.clone()
+calls.clear(); writes.clear()
+app.pressed([value:'1',deviceId:'b'])
+app.adjust([value:'1',deviceId:'a'])
+assert jobs.empty && writes.empty && state==fullState
+app.adjust([value:'2']); flush(); report()
+assert calls.size()==6 && calls.values().every { it==80 } && brightness.mudroom==100
+press('1','b')
+assert state.preset=='Full' && brightness.values().every { it==100 }
+brightness.sink=80
+calls.clear(); app.adjust([value:'1']); flush(); report()
+assert calls==[sink:100]
 assert location.mode=='Night'
 // Down followed by immediate Up must ignore stale Full reports.
 app.pressed([value:'2']); calls.clear(); app.pressed([value:'1']); flush(); report()

@@ -28,8 +28,8 @@ was slower on the C-7.
 With the lights off, single Up activates the current Hubitat mode. With
 lights on, Up advances one kitchen preset from the last selection or,
 for manually lit lights, from the hub mode. Both paddles share the same
-selection. The order is Night → Dawn → Evening → Day → Full. Another Up
-at Full selects 100% again. The hub mode never changes.
+selection. The order is Night → Dawn → Evening → Day → Full. When all seven
+lights are on at 100%, single and double Up send no commands. The hub mode never changes.
 
 When stepping up, a lit fixture that would otherwise turn off follows the
 new accent level. For example, Counter and Middle rise from 8% to 32%

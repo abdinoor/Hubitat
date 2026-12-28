@@ -70,6 +70,10 @@ def pressed(evt) {
         applyScene(location.mode)
         return
     }
+    // Check reported levels because double Down leaves the preset at Full.
+    if (allLights().every { light ->
+        light.currentValue("switch") == "on" && light.currentValue("level") == 100
+    }) return
     // Manually lit kitchens start one step above the current hub mode.
     String current = atomicState.preset ?: location.mode
     String next = [Night:"Dawn", Dawn:"Evening", Evening:"Day", Day:"Full", Full:"Full"][current]
