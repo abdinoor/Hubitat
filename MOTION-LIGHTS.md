@@ -1,8 +1,8 @@
-# Motion lighting on the C-7 · 2026-12-27
+# Motion lighting on the C-7 · 2026-12-28
 
 Install Motion-Lights.groovy as one Room Motion Lights instance per room.
 Each instance handles motion directly, waits for all its sensors to clear,
-then starts a single off timer. New motion invalidates the previous deadline.
+then starts the applicable shutoff timers. New motion invalidates both deadlines.
 A three-second window covers pending commands and their switch reports.
 An off command still in flight can be reversed by fresh motion.
 
@@ -13,7 +13,7 @@ An off command still in flight can be reversed by fresh motion.
 | Basement | 216 | 203 | Zone 144 | Main 107 first, stairs 80 | 8 min after zone clears |
 | Garage | 217 | 201 | 174 and 199 | 108 | 8 min |
 | Workshop | 218 | 202 | 175 | 111 | 8 min |
-| Guest Bath | 219 | 208 | 198 | 160 | 5 min |
+| Guest Bath | 219 | 208, 214 | 198 | Main 160, shower 150 (off only) | 5 min main, 15 min both |
 | Powder Room | 220 | 206 | 40 | 120 | 4 min Day, 8 min Evening |
 
 Basement and Garage accept manual on as a trigger. The originating switch
@@ -22,9 +22,21 @@ never receives its own on command. The basement zone still has its own
 
 The two bathroom instances activate in Day and Evening. Guest Bath uses
 100% and 70% respectively. Powder Room uses 62% and 33% and leaves manually
-lit lights alone. The separate 15-minute Guest Bath shutoff still covers
-both the main and shower lights. Outdoor scheduling and the two 60-minute
+lit lights alone. Outdoor scheduling and the two 60-minute
 hall timers remain on their existing rules.
+
+## Guest Bath shutoff
+
+App 219 never turns on the shower light. When motion clears, the app starts
+a five-minute timer for the main light if it manages that light. From the
+same event, a separate 15-minute timer covers both lights in every mode,
+including manually lit fixtures. Turning off the main light leaves the
+shower timer running. The app skips lights already reporting off unless
+the driver reports a communication error.
+
+To restore the separate shutoff rule, wait until both lights are off and
+the room is idle. Clear `backupMinutes` and `offOnly` in app 219, save it,
+then re-enable Basic Rule 214. Leave app 219 enabled for motion activation.
 
 ## Benchmark
 

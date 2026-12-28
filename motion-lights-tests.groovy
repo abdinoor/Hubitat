@@ -1,6 +1,6 @@
 #!/usr/bin/env groovy
 def rule = new GroovyShell().parse(new File('Motion-Lights.groovy'))
-Map state=[:], location=[mode:'Day'], settings=[:], power=[:], motion=[:], job=[:]
+Map state=[:], location=[mode:'Day'], settings=[:], power=[:], motion=[:], job=[:], backup=[:]
 List sent=[], subscriptions=[], warnings=[]
 long clock=100000L
 def sensor={ id -> [id:id, currentValue:{ key -> motion[id] ?: 'inactive' }] }
@@ -9,8 +9,12 @@ def light={ id -> [id:id, displayName:id, currentValue:{ key -> key=='switch' ? 
 rule.binding=new Binding([settings:settings,location:location,state:state,app:[updateLabel:{s->}],
     now:{->clock},definition:{Map m->},preferences:{Closure c->},log:[warn:{s->warnings<<s}],
     subscribe:{d,e,h->subscriptions<<e},unsubscribe:{->subscriptions.clear()},
-    runIn:{delay,name,opts->assert name=='expireRoom' && opts.overwrite; job=[delay:delay,data:opts.data]},
-    unschedule:{->job=[:]}])
+    runIn:{delay,name,opts->
+        assert name in ['expireRoom','expireBackup'] && opts.overwrite
+        if (name=='expireRoom') job=[delay:delay,data:opts.data]
+        else backup=[delay:delay,data:opts.data]
+    },
+    unschedule:{->job=[:];backup=[:]}])
 rule.run()
 def reset={ opts ->
     sent.clear();motion.clear();power.clear();settings.clear()
@@ -54,4 +58,56 @@ location.mode='Night';reset([day:62,evening:33]);move('a',true);move('a',false)
 assert sent.empty && job.isEmpty()
 reset([lights:[light('bad')+[on:{->throw new IOException()}],light('main')]])
 move('a',true);assert warnings.size()==1 && sent==[['main','on']]
-println 'PASS motion, multi-sensor occupancy, timers, manual controls, levels and error isolation'
+assert backup.isEmpty()
+def bath = [day:100,evening:70,minutes:5,backupMinutes:15,offOnly:[light('shower')]]
+location.mode='Day';reset(bath)
+move('a',true); assert sent==[['main',100]]
+power.main='on';power.shower='on';move('a',false)
+assert job.delay==300 && backup.delay==900 && backup.data.deadline-job.data.deadline==600000L
+rule.expireRoom(job.data)
+assert sent==[['main',100],['main','off']]
+power.main='off';rule.offReported([deviceId:'main'])
+assert !state.managed && state.backupDeadline
+rule.expireBackup(backup.data);rule.expireBackup(backup.data)
+assert sent==[['main',100],['main','off'],['shower','off']]
+
+location.mode='Evening';reset(bath)
+move('a',true);assert sent==[['main',70]]
+move('a',false);Map first=job.data, fallback=backup.data
+move('a',true);rule.expireRoom(first);rule.expireBackup(fallback)
+assert sent==[['main',70]] && !state.backupDeadline
+move('a',false);rule.expireBackup(fallback)
+assert state.backupDeadline && sent.size()==1
+rule.expireRoom(job.data);rule.expireBackup(backup.data)
+assert sent.size()==1  // both already off
+
+['Dawn','Night'].each { mode ->
+    location.mode=mode;reset(bath)
+    power.main='on';power.shower='on'
+    move('a',true);move('b',true);move('a',false)
+    assert backup.isEmpty() && sent.empty
+    move('b',false)
+    assert job.isEmpty() && backup.delay==900 && sent.empty
+    rule.expireBackup(backup.data)
+    assert sent==[['main','off'],['shower','off']]
+}
+reset(bath);move('a',true);move('a',false)
+power.shower='on'  // switched on during the inactivity countdown
+rule.expireBackup(backup.data)
+assert sent==[['shower','off']]
+reset(bath);move('a',true);move('a',false)
+fallback=backup.data;move('a',true);move('a',false)
+power.shower='on';rule.expireBackup(fallback)
+assert sent.empty
+rule.updated();rule.expireBackup(fallback);assert sent.empty && !state.backupDeadline
+
+reset(bath+[offOnly:[light('main'),light('shower')]])
+power.main='on';move('a',true);move('a',false)
+rule.expireBackup(backup.data);assert sent==[['main','off']]
+reset(bath+[lights:[light('main')+[off:{->throw new IOException()}]]])
+power.main='on';power.shower='on';move('a',true);move('a',false)
+rule.expireBackup(backup.data);assert sent==[['shower','off']] && warnings.size()==2
+reset(bath+[offOnly:[light('shower')+[currentValue:{ k -> k=='switch'?'off':'true' }]]])
+move('a',true);move('a',false);rule.expireBackup(backup.data)
+assert sent==[['shower','off']]
+println 'PASS motion, multi-sensor occupancy, separate all-mode shutoff, manual controls, levels, stale jobs and error isolation'

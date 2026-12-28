@@ -15,6 +15,10 @@ def setupPage() {
             input "manual", "bool", title: "Manual on activates other lights and starts timer"
             input "minutes", "number", title: "Minutes after motion stops", range: "1..240", required: true
         }
+        section("Optional shutoff in every mode") {
+            input "backupMinutes", "number", title: "Turn off room and extra lights after inactivity (minutes)", range: "1..240"
+            input "offOnly", "capability.switch", title: "Extra lights to turn off only", multiple: true
+        }
         section("Optional dimming for Day and Evening only") {
             input "day", "number", title: "Day brightness (%)", range: "1..100"
             input "evening", "number", title: "Evening brightness (%)", range: "1..100"
@@ -30,6 +34,7 @@ def updated() {
     unschedule()
     app.updateLabel("Motion • ${settings.roomTitle}")
     state.deadline = null
+    state.backupDeadline = null
     state.expected = [:]
     state.offUntil = null
     state.managed = false
@@ -44,8 +49,19 @@ private boolean occupied() { settings.sensors.any { it.currentValue("motion") ==
 private boolean lit() { settings.lights.any { it.currentValue("switch") == "on" } }
 
 def motionChanged(evt) {
-    if (evt.value == "active") activate()
-    else if (state.managed && !occupied()) arm()
+    if (evt.value == "active") {
+        // Cancel both deadlines even when the current mode skips activation.
+        if (state.backupDeadline) state.backupDeadline = null
+        activate()
+    } else if (evt.value == "inactive" && (state.managed || settings.backupMinutes) && !occupied()) {
+        if (state.managed) arm()
+        // Start from the same motion-clear event, including for manually lit rooms.
+        if (settings.backupMinutes) {
+            int delay = 60 * (settings.backupMinutes as Integer)
+            state.backupDeadline = now() + 1000L * delay
+            runIn(delay, "expireBackup", [overwrite:true, data:[deadline:state.backupDeadline]])
+        }
+    }
 }
 
 private void activate() {
@@ -121,8 +137,27 @@ def expireRoom(Map job) {
     state.managed = false
     state.expected = [:]
     state.offUntil = now() + 3000L
-    for (light in settings.lights) {
-        try { light.off() }
-        catch (Exception e) { log.warn "Cannot turn off ${light.displayName}: ${e.class.simpleName}" }
+    for (light in settings.lights) turnOffLight(light, false)
+}
+
+def expireBackup(Map job) {
+    if (!state.backupDeadline || job.deadline != state.backupDeadline || occupied()) return
+    state.backupDeadline = null
+    // Main-light off reports must never cancel the separate shower deadline.
+    for (light in settings.lights) turnOffLight(light, true)
+    for (light in (settings.offOnly ?: [])) {
+        if (!settings.lights.any { it.id == light.id }) turnOffLight(light, false)
+    }
+}
+
+private void turnOffLight(light, boolean guardMain) {
+    try {
+        // Preserve normal room behavior elsewhere. Retry an uncertain off state.
+        if (settings.backupMinutes && light.currentValue("switch") == "off" &&
+            light.currentValue("commsError") != "true") return
+        if (guardMain) state.offUntil = now() + 3000L
+        light.off()
+    } catch (Exception e) {
+        log.warn "Cannot turn off ${light.displayName}: ${e.class.simpleName}"
     }
 }
