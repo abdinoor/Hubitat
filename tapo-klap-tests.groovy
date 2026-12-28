@@ -16,7 +16,7 @@ driver.binding = new Binding([state:state, settings:settings, now:{ -> clock },
     runInMillis:{ int delay, String name -> jobs[name]=[delay:delay] },
     unschedule:{ String name=null -> if (name) jobs.remove(name); else jobs.clear() },
     asynchttpPost:{ String cb, Map params, Map token -> requests << [cb:cb,params:params,token:token] },
-    device:[displayName:'Offline fixture',currentValue:{ String k -> events[k] }],
+    device:[id:128,displayName:'Offline fixture',currentValue:{ String k -> events[k] }],
     log:[info:{ v -> logs << v.toString() },warn:{ v -> logs << v.toString() },debug:{ v -> logs << v.toString() }]])
 driver.run()
 def p = ['venv/bin/python','tests/klap_vectors.py'].execute()
@@ -192,5 +192,72 @@ test('Invalid status is not a healthy refresh') {
         fresh(); finishHandshake(); secureReply([error_code:0, result:result])
         assert events.commsError == 'true' && !events.switch && !events.level
     }
+}
+test('Recurring KLAP and TPAP slots stay separated across the full nine-minute cycle') {
+    def tpap = new GroovyShell().parse(new File('tapo-tpap-lan-driver.groovy'))
+    tpap.binding = new Binding([metadata:{ Closure c -> },device:[:]])
+    tpap.run()
+    List phases = [74,72,134,76,180].collect { id ->
+        tpap.binding.device.id = id
+        tpap.phaseSeconds()
+    }
+    [128,129,130,127,162,165,160,169,168].each { id ->
+        driver.binding.device.id = id
+        driver.initialize()
+        assert jobs.poll.delay in 1..30
+        state.klapSession = [expires:clock+600000L]
+        driver.scheduleKlapRenewal()
+        def timer = jobs.renewKlapSession
+        assert timer.delay in 1..560 && timer.data == [expires:clock+600000L]
+        phases << (clock.intdiv(1000)+timer.delay)%540
+    }
+    phases.sort()
+    phases << phases.first()+540
+    phases.collate(2,1,false).each { pair -> assert pair[1]-pair[0] >= 23 }
+}
+test('A scheduled renewal authenticates once, reads status and schedules the next cycle') {
+    fresh(); finishHandshake(); secureReply([error_code:0,result:[device_on:false]])
+    Map timer = jobs.renewKlapSession
+    clock += timer.delay*1000L
+    requests.clear(); serialized()
+    driver.renewKlapSession(timer.data)
+    assert requests.size()==1 && requests.last().token.stage=='handshake1'
+    finishHandshake()
+    assert state.klapActive.command==[method:'get_device_info',params:[:]]
+    secureReply([error_code:0,result:[device_on:false]])
+    assert jobs.renewKlapSession.delay==540 && !state.klapActive
+    def next = state.klapSession.renewAt
+    driver.renewKlapSession(timer.data)
+    assert requests.size()==3
+    driver.refresh(); secureReply([error_code:0,result:[device_on:false]])
+    assert state.klapSession.renewAt==next && events.commsError=='false'
+}
+test('Busy work defers renewal and cooldown, block and reset invalidate old jobs') {
+    fresh(); finishHandshake(); secureReply([error_code:0,result:[device_on:false]])
+    Map token=jobs.renewKlapSession.data
+    driver.on(); int before=requests.size()
+    driver.renewKlapSession(token)
+    assert jobs.renewKlapSession==[delay:5,data:token] && state.klapActive.command.params.device_on
+    secureReply([error_code:0]); secureReply([error_code:0,result:[device_on:true]])
+    state.klapAuthBlocked=true; driver.renewKlapSession(token)
+    state.klapAuthBlocked=false; state.klapRetryAfter=clock+300000L; driver.renewKlapSession(token)
+    driver.initialize(); driver.renewKlapSession(token)
+    assert requests.size()==before+1 && !jobs.renewKlapSession && !state.klapSession
+}
+test('A write during maintenance takes the unsent read slot and later writes stay ordered') {
+    fresh(); finishHandshake(); secureReply([error_code:0,result:[device_on:false]])
+    driver.renewKlapSession(jobs.renewKlapSession.data)
+    driver.on(); driver.off(); serialized(); finishHandshake()
+    assert state.klapActive.command==[method:'set_device_info',params:[device_on:true]]
+    assert state.klapQueue*.params==[[device_on:false]]
+    secureReply([error_code:0]); assert state.klapActive.stage=='verify'
+    secureReply([error_code:0,result:[device_on:true]])
+    assert events.switch=='on' && jobs.renewKlapSession
+    driver.drainKlapQueue(); assert state.klapActive.command.params==[device_on:false]
+}
+test('A legacy session near expiry schedules an early read without stretching its lifetime') {
+    state.klapSession=[expires:clock+10000L]
+    driver.scheduleKlapRenewal()
+    assert jobs.renewKlapSession.delay==1 && state.klapSession.expires==clock+10000L
 }
 println 'Offline tests passed: ' + checks

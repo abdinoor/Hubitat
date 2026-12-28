@@ -53,20 +53,22 @@ metadata {
 	}
 }
 
-@Field static final String VERSION = "1.1.1"
+@Field static final String VERSION = "1.2.0"
+@Field static final int RENEW_PERIOD = 540
+@Field static final long SESSION_MS = 600000L
 
 def installed() { updated() }
-def initialize() { startKlap() }
+def initialize() { startKlap(true) }
 def resetSession() { updated() }
 
 def updated() {
     state.klapRetryAfter = 0
     state.klapAuthBlocked = false
-    startKlap()
+    startKlap(false)
 }
 
 // Hub startup must not override a device lockout or transport cooldown.
-private void startKlap() {
+private void startKlap(boolean stagger) {
     unschedule()
     state.klapActive = null
     state.klapQueue = []
@@ -83,8 +85,12 @@ private void startKlap() {
         updateDataValue("deviceIP", host)
         sendEvent(name: "deviceIP", value: host)
         updateDataValue("pollRefresh", Math.max(30, Math.min(3600, (settings.pollRefresh ?: 300) as Integer)).toString())
-        refresh()
-        runIn(getRefreshSeconds(), "poll")
+        if (stagger) {
+            runIn(1 + (klapPhaseSeconds().intdiv(18) as Integer), "poll")
+        } else {
+            refresh()
+            runIn(getRefreshSeconds(), "poll")
+        }
     } catch (Exception e) { klapFailSafe(e) }
 }
 def refresh() { sendKlapRequest("get_device_info", [:]) }
@@ -92,6 +98,39 @@ def poll() {
     refresh()
     runIn(getRefreshSeconds(), "poll")
 }
+// Share TPAP's nine-minute clock. This coprime stride and offset place
+// the current KLAP devices between TPAP slots without a shared coordinator.
+private int klapPhaseSeconds() {
+    return (((device.id as Long) * 389L + 168L) % RENEW_PERIOD) as Integer
+}
+
+private void scheduleKlapRenewal() {
+    Map session = state.klapSession
+    long current = now()
+    int remaining = ((session.expires - current).intdiv(1000)) as Integer
+    int phase = klapPhaseSeconds()
+    int delay = ((phase + RENEW_PERIOD - current.intdiv(1000) % RENEW_PERIOD) % RENEW_PERIOD) as Integer
+    // Avoid logging in again immediately after a fresh handshake.
+    if (delay < 20 && remaining > delay + RENEW_PERIOD + 25) delay += RENEW_PERIOD
+    // Pre-upgrade sessions can expire before their first assigned slot.
+    if (delay > remaining - 20) delay = remaining - 20 - phase.intdiv(9)
+    delay = Math.max(1, delay)
+    runIn(delay, "renewKlapSession", [data:[expires:session.expires]])
+    session.renewAt = current + delay * 1000L
+    state.klapSession = session
+}
+
+def renewKlapSession(Map token) {
+    if (!state.klapSession?.expires || state.klapSession.expires != token?.expires ||
+        state.klapAuthBlocked || now() < ((state.klapRetryAfter ?: 0) as Long)) return
+    if (state.klapActive || state.klapQueue) {
+        runIn(5, "renewKlapSession", [data:token])
+        return
+    }
+    state.klapSession = null
+    sendKlapRequest("get_device_info", [:], true)
+}
+
 private String validateKlapHost(Object value) {
     String host = value?.toString()?.trim()
     klapCheck(host != null && host ==~ /(?:\d{1,3}\.){3}\d{1,3}/ &&
@@ -565,15 +604,26 @@ private byte[] klapBytes(Object value) {
     klapCheck(decoded.encodeBase64().toString() == value, "Invalid Base64 response")
     return decoded
 }
-private void sendKlapRequest(String method, Map params) {
+private void sendKlapRequest(String method, Map params, boolean renewal = false) {
     if (state.klapAuthBlocked || now() < ((state.klapRetryAfter ?: 0) as Long)) {
         if (method != "get_device_info") LOG.warn "KLAP command rejected during authentication block/cooldown"
         return
     }
     List queue = state.klapQueue ?: []
     if (method == "get_device_info" && (state.klapActive || queue)) return
+    // A write can replace an unsent maintenance read. Its verification still
+    // refreshes the device. Never preempt a transmitted request or another write.
+    if (method == "set_device_info" && !queue && state.klapActive?.renewal && state.klapActive.command.method == "get_device_info" &&
+        state.klapActive.stage in ["handshake1", "handshake2"]) {
+        Map active = state.klapActive
+        active.command = [method:method, params:params]
+        state.klapActive = active
+        return
+    }
     if (queue.size() >= 16) { LOG.warn "KLAP queue full; command rejected"; return }
-    queue << [method: method, params: params]
+    Map command = [method:method, params:params]
+    if (renewal) command.renewal = true
+    queue << command
     state.klapQueue = queue
     drainKlapQueue()
 }
@@ -586,7 +636,8 @@ def drainKlapQueue() {
         state.klapQueue = queue
         long serial = ((state.klapSerial ?: 0) as Long) + 1L
         state.klapSerial = serial
-        state.klapActive = [id: serial, host: host, command: command]
+        boolean renewal = command.remove("renewal") == true
+        state.klapActive = [id: serial, host: host, command: command, renewal:renewal]
         Map session = getKlapSession()
         if (session.format == 2 && session.host == host && session.aesKey instanceof String &&
             session.aesIvBase instanceof String && session.signature instanceof String &&
@@ -655,7 +706,7 @@ def klapResponse(resp, Map token) {
             Map session = getKlapSession()
             session.cookie = state.klapHandshake.cookie
             session.host = state.klapActive.host
-            session.expires = now() + 600000L
+            session.expires = now() + SESSION_MS
             session.terminalUuid = getTerminalUuid()
             state.klapSession = session
             state.klapHandshake = null
@@ -681,6 +732,7 @@ def klapResponse(resp, Map token) {
                 setCommsError(false)
                 if (device.currentValue("lastError") != "none") sendEvent(name: "lastError", value: "none")
                 state.klapActive = null
+                if (!state.klapSession.renewAt) scheduleKlapRenewal()
                 if (state.klapQueue) runInMillis(50, "drainKlapQueue")
             }
         }

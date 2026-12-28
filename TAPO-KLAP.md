@@ -1,6 +1,6 @@
 # Tapo KLAP LAN driver
 
-Version 1.1.1 retains the existing driver name and preference keys. No bridge is
+Version 1.2.0 retains the existing driver name and preference keys. No bridge is
 required. This is separate from the TPAP driver; do not change Island's TPAP
 assignment to use it.
 
@@ -24,21 +24,43 @@ assignment to use it.
   SecureRandom. Base64 storage is not encryption: protect Hubitat administration
   and backups.
 
+## Background authentication
+
+Each successful login and status read schedules the next renewal in a fixed
+nine-minute cycle. The session still expires after ten minutes. Status reads
+and writes do not extend that deadline. The first renewal may happen earlier
+to align with the device's slot. Shorter first intervals also apply when an
+older session has little time left.
+
+The two drivers use the same clock and different offsets based on Hubitat
+device IDs. The nine KLAP and five TPAP assignments tested on December 27,
+2026 have recurring slots at least 23 seconds apart, including across the
+cycle boundary. This spacing is specific to these assignments. A new device
+or a busy hub can change the observed gaps. The offline schedule test uses
+both driver files, so keep them together when running the tests.
+
+A busy device defers renewal for five seconds. A command arriving during
+a renewal handshake can take the place of the unsent status request. The
+driver still reads back the result. Subsequent commands stay in order.
+Scheduled renewals respect authentication blocks and cooldowns. They add
+background traffic even when the configured status polling interval is long.
+
 ## Failure handling and upgrade
 
 Save the new source in the existing **Tapo KLAP LAN Device** driver entry.
-On each assigned device, use **Initialize** or **Reset Session** once after the
-upgrade. Both apply existing preferences. Initialize starts a read when
-authentication and cooldown rules permit. Do not change working credentials.
+On each idle device, use **Initialize** once after the upgrade. This
+applies existing preferences and staggers the first poll over 1–30 seconds.
+Check Scheduled Jobs for both `poll` and `renewKlapSession` after the read.
+Do not change working credentials.
 
 Failed/ambiguous requests discard queued work and the session, without replaying
 commands. Ordinary failures impose a five-minute cooldown. A refused handshake
 or challenge mismatch blocks authentication until Save Preferences
 or Reset Session. Initialize preserves lockouts and cooldowns.
 Investigate settings and protocol compatibility before resetting.
-Polling is bounded to 30–3600 seconds. Sessions are renewed after ten minutes or
-before signed sequence exhaustion. Successful reads set commsError=false and
-lastError=none.
+Polling is bounded to 30–3600 seconds. If a renewal is missed, the next
+request reconnects on expiry or signed sequence exhaustion. Successful
+reads set commsError=false and lastError=none.
 
 ## Offline regression tests
 
