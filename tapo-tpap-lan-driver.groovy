@@ -59,6 +59,11 @@ XhBkdDAKBggqhkjOPQQDAgNJADBGAiEA+7j5jemtXcGYN0unH+9rjVhVAL7WrsOi
 5rbc0IIvD6MCIQCZuGGssu4Ygt2V8Vr0QF2fO9wxfNB3aRRMYQ+6lMrLGA==
 -----END CERTIFICATE-----"""
 
+// A fixed phase prevents simultaneous commands from synchronizing later renewals.
+// Keep the existing ten-minute ceiling. Do not extend it on reads or writes.
+@Field static final int RENEW_PERIOD = 540
+@Field static final long SESSION_MS = 600000L
+
 def installed() { initialize() }
 def updated() {
     state.retryAfter = 0
@@ -78,7 +83,7 @@ def initialize() {
         String host = configuredHost()
         updateDataValue("deviceIP", host)
         sendEvent(name: "deviceIP", value: host)
-        runIn(1, "poll")
+        runIn(1 + (phaseSeconds().intdiv(18) as Integer), "poll")
     } catch (Exception e) { failSafe(e) }
 }
 def resetSession() { updated() }
@@ -95,6 +100,38 @@ def poll() {
     refresh()
     runIn(Math.max(30, Math.min(3600, (settings.pollSeconds ?: 300) as Integer)), "poll")
 }
+private int phaseSeconds() {
+    // Coprime stride distributes nearby Hubitat device IDs across the period.
+    return (((device.id as Long) * 491L) % RENEW_PERIOD) as Integer
+}
+
+private void scheduleRenewal() {
+    Map session = state.session
+    long current = now()
+    int remaining = ((session.expires - current).intdiv(1000)) as Integer
+    int offset = phaseSeconds()
+    int delay = ((offset + RENEW_PERIOD - current.intdiv(1000) % RENEW_PERIOD) % RENEW_PERIOD) as Integer
+    if (delay < 20 && remaining > delay + RENEW_PERIOD + 25) delay += RENEW_PERIOD
+    // On upgrade the existing session may expire before its new phase.
+    if (delay > remaining - 20) delay = remaining - 20 - offset.intdiv(9)
+    delay = Math.max(1, delay)
+    runIn(delay, "renewSession", [data:[expires:session.expires]])
+    session.renewAt = current + delay * 1000L
+    state.session = session
+}
+
+def renewSession(Map token) {
+    if (!state.session || state.session.expires != token?.expires || state.authBlocked ||
+            now() < ((state.retryAfter ?: 0) as Long)) return
+    if (state.active || state.queue) {
+        runIn(5, "renewSession", [data:token])
+        return
+    }
+    // Start only when idle. A write arriving during login can use the new session first.
+    state.session = null
+    refresh()
+}
+
 String configuredHost() {
     String host = settings.deviceIp?.trim()
     List parts = host?.tokenize(".") ?: []
@@ -113,6 +150,13 @@ void enqueue(String method, Map params) {
     }
     List queue = state.queue ?: []
     if (method == "get_device_info" && (state.active || queue)) return
+    if (method == "set_device_info" && !queue && state.active?.command?.method == "get_device_info" &&
+            state.active.stage in ["discover", "register", "share"]) {
+        Map active = state.active
+        active.command = [method:method, params:params]
+        state.active = active
+        return
+    }
     if (queue.size() >= 16) { log.warn "TPAP command queue full; command rejected"; return }
     queue << [method: method, params: params]
     state.queue = queue
@@ -147,21 +191,24 @@ void issue(String stage, String uri, Object body, boolean binary) {
     active.stage = stage
     state.active = active
     Map token = [id: active.id, stage: stage]
-    runIn(20, "requestTimedOut", [data: token])
     if (settings.logEnable) log.debug "TPAP stage: " + stage
     asynchttpPost("tpapResponse", [uri: uri, timeout: 8,
         contentType: binary ? "application/octet-stream" : "application/json",
         requestContentType: binary ? "application/octet-stream" : "application/json", body: body], token)
+    // Single-threaded callbacks cannot run until this method returns. Each login
+    // step replaces the prior watchdog. One 20 s budget covers both 8 s calls
+    // in a write and its read-back, avoiding timer churn during group commands.
+    if (stage != "verify") runIn(20, "requestTimedOut", [data: token])
 }
 boolean currentRequest(Map token) {
     return state.active && token && state.active.id == token.id && state.active.stage == token.stage
 }
 def requestTimedOut(Map token) {
-    if (currentRequest(token)) fail("Request timed out; pending commands discarded")
+    boolean verifying = token?.stage == "secure" && state.active?.stage == "verify" && state.active.id == token.id
+    if (currentRequest(token) || verifying) fail("Request timed out; pending commands discarded")
 }
 def tpapResponse(response, Map token) {
     if (!currentRequest(token)) return
-    unschedule("requestTimedOut")
     try {
         check(!response.hasError() && response.getStatus() == 200, "HTTP request failed (status " + response.getStatus() + ")")
         if (token.stage == "secure" || token.stage == "verify") {
@@ -183,8 +230,10 @@ def tpapResponse(response, Map token) {
                 if (device.currentValue("commsError") != "false") sendEvent(name: "commsError", value: "false")
                 // Hubitat does not persist an empty string as a cleared state.
                 if (device.currentValue("lastError") != "none") sendEvent(name: "lastError", value: "none")
+                unschedule("requestTimedOut")
                 state.active = null
-                if (state.queue) runInMillis(50, "drainQueue")
+                if (!state.session.renewAt) scheduleRenewal()
+                if (state.queue) drainQueue()
             }
             return
         }
@@ -235,7 +284,9 @@ def tpapResponse(response, Map token) {
             check(result.start_seq instanceof Number, "Missing session sequence")
             long seq = result.start_seq as Long
             check(seq >= 0 && seq <= 0xffffffffL, "Invalid session sequence")
-            state.session = sessionKeys(shared) + [sid: sid, seq: seq, host: state.active.host, port: handshake.port, expires: now() + 600000L]
+            // Only record whether the device advertised a lifetime. No login material is logged.
+            state.lifetimeAdvertised = ["timeout", "expires_in", "expires", "session_timeout"].any { result.containsKey(it) }
+            state.session = sessionKeys(shared) + [sid: sid, seq: seq, host: state.active.host, port: handshake.port, expires: now() + SESSION_MS]
             state.handshake = null
             sendSecure(state.active.command)
         } else check(false, "Unknown handshake stage")

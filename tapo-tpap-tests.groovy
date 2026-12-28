@@ -12,7 +12,7 @@ Map settings = [deviceIp: "192.0.2.10", tpapUsername: "fixture@example.test",
                 tpapPassword: " fixture-pässword ", pollSeconds: 300, logEnable: false]
 long clock = System.currentTimeMillis()
 List published = []
-driver.binding = new Binding([device: [currentValue: { String k -> events[k] }],
+driver.binding = new Binding([device: [id:540, currentValue: { String k -> events[k] }],
     state: state, settings: settings,
     now: { -> clock },
     sendEvent: { Map e -> published << e.name; events[e.name] = e.value },
@@ -312,6 +312,59 @@ test("Overlapping polls share the write verification and unchanged state stays q
         if (i == 2) assert published.empty && !jobs.drainQueue && !state.active
     }
     assert events.switch == "on" && events.level == 62 && events.commsError == "true"
+}
+test("Stable renewal slots spread five simultaneous logins and stay inside the TTL") {
+    def phases = []
+    [74,72,134,76,180].each { id ->
+        driver.binding.device.id = id
+        driver.resetSession()
+        assert jobs.poll.delay in 1..30
+        state.session = [expires:clock+600000L]
+        driver.scheduleRenewal()
+        assert jobs.renewSession.delay in 1..560
+        phases << (clock.intdiv(1000)+jobs.renewSession.delay)%540
+    }
+    assert phases.sort() == [56,154,252,360,454]
+}
+test("A stale timer, lockout or busy device cannot start a second handshake") {
+    driver.resetSession(); requests.clear()
+    state.session = [expires:clock+120000L]
+    driver.scheduleRenewal()
+    Map token = jobs.renewSession.data
+    driver.renewSession([expires:0])
+    state.authBlocked=true; driver.renewSession(token); state.authBlocked=false
+    state.active=[id:1]; driver.renewSession(token)
+    assert jobs.renewSession.delay == 5 && !requests && state.session
+    state.active=null; driver.renewSession(token)
+    assert requests.size()==1 && requests.last().token.stage=="discover"
+    driver.on(); driver.off()
+    assert state.active.command.params==[device_on:true] && state.queue*.params==[[device_on:false]]
+    driver.renewSession(token)
+    assert requests.size()==1
+}
+test("An in-flight secure read completes before the waiting write and its verification") {
+    driver.resetSession(); requests.clear()
+    state.session = [key:v.key,nonce:v.nonce,host:settings.deviceIp,port:80,sid:"test",seq:7,expires:clock+600000]
+    driver.refresh(); driver.on()
+    assert requests.size()==1
+    byte[] info=JsonOutput.toJson([error_code:0,result:[device_on:false]]).bytes
+    byte[] packet=driver.cat([driver.u32(7),driver.ccmEncrypt(key,driver.nonceFor(nonce,7),info)])
+    driver.tpapResponse(response(null,200,driver.b64(packet)),requests.last().token)
+    assert requests.size()==2 && state.active.command.params.device_on && state.active.seq==8
+    assert state.session.renewAt && jobs.renewSession
+}
+test("A single watchdog protects a write through read-back and ignores unrelated timers") {
+    driver.resetSession(); requests.clear()
+    state.session = [key:v.key,nonce:v.nonce,host:settings.deviceIp,port:80,sid:"test",seq:7,expires:clock+600000]
+    driver.on()
+    Map timer = jobs.requestTimedOut.data
+    byte[] ack = driver.cat([driver.u32(7),driver.ccmEncrypt(key,driver.nonceFor(nonce,7),'{"error_code":0}'.bytes)])
+    driver.tpapResponse(response(null,200,driver.b64(ack)),requests.last().token)
+    assert state.active.stage=="verify" && jobs.requestTimedOut.data==timer
+    driver.requestTimedOut([id:timer.id-1, stage:"secure"])
+    assert state.active
+    driver.requestTimedOut(timer)
+    assert !state.active && !state.session && events.commsError=="true" && requests.size()==2
 }
 println "Offline tests passed: " + checks
 

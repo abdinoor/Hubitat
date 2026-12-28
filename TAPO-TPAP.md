@@ -62,7 +62,7 @@ The driver
 compiles and saves successfully in Hubitat's Drivers Code editor. Sandbox fixes
 replace System.arraycopy with indexed copies and avoid array-typed closure
 parameters and array class expressions.
-All 27 offline tests pass under Groovy 2.4.21/Java 8 and Groovy 4/Java 23.
+All 31 offline tests pass under Groovy 2.4.21/Java 8 and Groovy 4/Java 23.
 Island also completed authentication and a status read **inside Hubitat** with
 commsError=false, off, and level 62. Its entity had been reassigned to KLAP;
 the TPAP driver assignment and supplied connection preferences were restored.
@@ -89,7 +89,8 @@ There is no need to change a global Tapo compatibility setting just to test this
 driver; doing so can affect other devices.
 
 Saving preferences/Initialize/Reset Session clears pending commands and session
-keys and schedules a read. Poll interval defaults to 300 seconds, bounded to
+keys and schedules a read within 1–30 seconds, staggered by device ID.
+Poll interval defaults to 300 seconds, bounded to
 30–3,600 seconds. Reset Session does not reboot or reset the physical device.
 
 ## Safety and implementation notes
@@ -98,7 +99,8 @@ keys and schedules a read. Poll interval defaults to 300 seconds, bounded to
   only one HTTP request at a time. Callbacks include transaction and phase IDs,
   and late callbacks are ignored.
 - There is no busy-wait loop around asynchronous HTTP calls. Each request has an
-  8-second HTTP timeout and a 20-second watchdog.
+  8-second HTTP timeout. Each login stage replaces the 20-second watchdog.
+  A write and its verification share a single 20-second watchdog.
 - Failed/ambiguous commands are **not replayed**. Failure drops pending work and
   starts a five-minute cooldown. Authentication/access/lockout errors (-1501,
   -2101, -2203) instead block further login attempts until authentication
@@ -108,6 +110,17 @@ keys and schedules a read. Poll interval defaults to 300 seconds, bounded to
 - Session keys/nonces are base64 strings so they survive Hubitat state JSON
   serialization. A nonce is reserved before transmission. Sessions are discarded
   after ten minutes or sequence exhaustion; nonce counters never wrap.
+- After a successful read the driver schedules a background login in a
+  device-specific slot every nine minutes. The first renewal can be sooner
+  to align an existing session. This adds periodic traffic even when a
+  device has a longer polling interval. A busy device defers renewal by five
+  seconds. A write arriving during a background handshake replaces the
+  unsent read and is followed by its own verification. Requests already sent
+  finish in order. The driver never maintains two sessions concurrently.
+- The five kitchen units returned no timeout, expires_in, expires or
+  session_timeout field in the final login replies. Their actual maximum
+  session lifetime is unknown. The ten-minute ceiling remains unchanged.
+  See [Kitchen scene timing](KITCHEN-SCENES.md) for the live measurements.
 - AES-CCM tags, exact PAKE confirmation bytes, and response sequence are checked
   before accepting data. A device advertising DAC must return a valid proof;
   missing proofs do not silently bypass verification.

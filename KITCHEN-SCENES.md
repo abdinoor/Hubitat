@@ -1,0 +1,72 @@
+# Kitchen scene timing · 2026-12-27
+
+The goal was to reach the first kitchen driver within 150 ms and all six
+within 400 ms of a Zooz single press reaching Hubitat. This is a dispatch
+target. A visible light change also depends on the device and dimmer fade.
+
+## Live configuration
+
+Kitchen Scene Buttons handles both paddles. The original Kitchen Room Lights
+instance remains installed and disabled for rollback. Button Controller still
+owns double taps. The new app does not listen for holds or double taps.
+
+The app sends three groups independently. Island, Sink and Undercabinet run on
+the button handler. Counter and Middle share a scheduled job. Hall and Mudroom
+share another. Each group checks the current scene before each driver call
+so an obsolete job can stop. It also drops work older than five seconds.
+A driver call that has already started can finish. Running one job per light
+was slower on the C-7.
+
+Button 1 activates the current mode. Button 2 turns all seven loads off,
+including Mudroom. While active, the scene follows hub mode changes. An
+all-off report clears activation. Levels below came from the previous app.
+
+| Mode | Island, Sink, Undercabinet | Counter | Middle | Hall | Mudroom |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Dawn | 8% | 8% | 8% | Off | Off |
+| Day | 62% | 62% | 62% | 62% | 62% |
+| Evening | 32% | Off | Off | 32% | 30% |
+| Night | 2% | 2% | Off | Off | Unchanged |
+
+## Live measurements
+
+The tests used the Zooz driver Push command at night. Hubitat recorded a
+pushed event, the triggering app, command events, and confirmed switch events.
+Times below are milliseconds from the pushed event. They exclude physical
+paddle recognition and Z-Wave transit. No optical sensor was used.
+
+| Handler and action | First kitchen command | Last kitchen command | Last changed kitchen switch confirmed |
+| --- | ---: | ---: | ---: |
+| Room Lighting, warm off | 172 | 571 | 910 |
+| Room Lighting, warm on | 134 | 450 | 757 |
+| Kitchen Scene Buttons, warm off | 97 | 238 | 399 |
+| Kitchen Scene Buttons, warm on | 109 | 321 | 360 |
+
+The two off/on cycles used the same remote and warm sessions. Hall and Middle
+were already off in Night and received off commands. The four other kitchen
+lights reported their changes. Mudroom confirmed off after 649 ms in the
+final cycle and was restored separately. Two additional warm activation
+checks using different remotes reached the first/last drivers in 124/352 ms
+and 93/319 ms. These are small samples. Contention, authentication and
+network failures can still delay a command.
+
+One additional Night activation overlapped a scheduled Middle renewal.
+The first and last command events arrived at 110 and 398 ms. Middle entered
+its secure request stage at 920 ms and verification at 1,038 ms. It was
+already off, so there was no visible change to time. The other drivers did
+not wait for that login. The five recurring renewals are now spaced 94 to
+108 seconds apart in a nine-minute cycle.
+
+## Maintenance
+
+Run `groovy kitchen-scene-tests.groovy` and `groovy tapo-tpap-tests.groovy`
+from the repository root. The scene tests check all four modes, stale work,
+off behavior, device assignment and individual command failures. Only Night
+was exercised live. The mode table lives in Kitchen-Scene-Buttons.groovy.
+Editing the disabled Room Lighting instance does not change the active scenes.
+
+For rollback, disable Kitchen Scene Buttons before re-enabling Kitchen Room
+Lights. Keep only one single-press handler active. The Tapo driver works with
+either handler. To return to the previous driver as well, restore
+`tapo-tpap-lan-driver.groovy` from `3a0a38a` and Initialize each Tapo device
+to remove the new renewal jobs.
