@@ -1,4 +1,4 @@
-# Tuya LAN Device 1.1.6
+# Tuya LAN Device 1.1.7
 
 Standalone Hubitat driver for the existing Tuya 3.3 AES-ECB/CRC32 devices.
 Existing preference names, device identities, and DP mapping are preserved:
@@ -19,13 +19,18 @@ for Tuya 3.4/3.5 or arbitrary product datapoint mappings.
 - Sequence numbers are persisted and incremented before transmission.
 - Commands run one at a time with a bounded queue and a 12-second watchdog.
   An acknowledgement triggers a status query. When the device still reports
-  the old value, the driver schedules up to two more reads after 250 ms and
-  then 650 ms. Each callback checks the transaction and sequence. The watchdog
-  stays armed during the wait. Only validated reports produce switch and level
-  events. A persistent mismatch fails without replaying the write.
+  the old value, the driver retries the read after 250 ms and again after
+  650 ms. A third mismatch closes the old socket. After another 2.5 seconds,
+  one final read opens a new connection. A newer control supersedes a pending
+  wait, and queued controls keep their order. Each callback checks the
+  transaction and sequence. Settling has its own timeout to prevent a late
+  read from consuming the entire wait budget. Only validated reports produce
+  switch and level events. A persistent mismatch fails without replaying
+  the write.
 - Binary TCP uses Hubitat's rawSocket interface, not the HubAction request/response
-  path. A connection is opened for each transaction, reused for command read-back,
-  and closed on completion, failure, Initialize or uninstall. Uncorrelated socket
+  path. A connection is opened for each transaction, reused for immediate
+  read-back and fast checks, and closed before the final delayed check or
+  on completion, failure, Initialize or uninstall. Uncorrelated socket
   status callbacks cannot abort a newer request; the watchdog bounds failures.
 - Successful status reads report commsError=false and lastError=none. Errors
   contain sanitized reasons, not raw exception bodies, packets or secrets.
@@ -142,3 +147,78 @@ handlers. It is included above. Typical replies arrived sooner, but
 neither lower aggregate hub runtime nor better worst-case latency has
 been established. The production source was restored and compared
 with the repository after testing. For rollback use the driver in c0ab316.
+
+## Delayed confirmations on the C-7 · December 28
+
+Guest Hall acknowledged three automatic off commands with stale read-backs.
+On the third occasion a separate status request read off while Hubitat still
+showed on. The next poll corrected the hub after about three minutes.
+Version 1.1.7 gives the device one additional opportunity to confirm before
+declaring a mismatch. The final check is bounded and only applies after a
+valid but mismatched report. Transport errors and invalid packets still fail
+without replay.
+
+A temporary virtual C-7 driver used the production queue, timers, frame
+parser and validation with simulated replies and no LAN transport. The
+simulated relay matched on the fourth query at about 4 seconds. An unchanged
+relay produced a communication error. Both traces contained one control and
+four queries. The first three queries shared the control socket in the
+simulation and the last opened a new one. The test device and driver were
+removed. These tests do not establish the settling time of the real relay.
+
+## Connection reuse and network checks · December 28
+
+The production driver continues to open a fresh connection for each
+transaction. Holding an idle socket between polls is unreliable. In a
+read-only TinyTuya test from the Mac, Great Room Front and Rear closed
+their respective sockets after 29.95 and 30.00 idle seconds. In a separate
+33-second trial the Front read failed and Rear succeeded. These switches
+normally poll every 60 seconds.
+
+For each of three devices, eight fresh TCP connections each carried three
+status queries. The second and third reads started 0.3 and 1.7 seconds
+after the preceding reply. All 48 follow-up reads used the original sockets.
+These are Mac medians in milliseconds. The fresh column includes TCP setup
+and the first query. Reused reads benefit from recent device activity as
+well as the open socket, so the difference cannot all be attributed to TCP.
+
+| Device | Connect | Fresh | Reused |
+| --- | ---: | ---: | ---: |
+| Basement Stairs | 55 | 131.5 | 71 |
+| Great Room Front | 141.5 | 269.5 | 92.5 |
+| Great Room Rear | 61.5 | 180 | 75 |
+
+Two Mac ping samples, one packet per second per host, showed sharp
+variation over time. These are ICMP reply statistics from the Mac. They
+cannot establish the packet loss rate on the Ethernet hub's TCP path.
+
+| Device | First 60 lost | First max ms | Next 150 lost | Next max ms |
+| --- | ---: | ---: | ---: | ---: |
+| Basement Stairs | 3 | 2,842 | 2 | 257 |
+| Great Room Front | 4 | 2,058 | 1 | 277 |
+| Great Room Rear | 2 | 2,194 | 1 | 196 |
+| Great Room Sconces | 3 | 3,637 | 1 | 262 |
+| Christmas Tree Plug | 5 | 1,937 | 2 | 1,077 |
+| Den Couch Lights | 2 | 403 | 2 | 169 |
+
+The first minute also lost one reply from the hub itself. Multiple hosts
+had delays over 500 ms during the same seconds. The pattern is consistent
+with intermittent shared network delay, but the Mac's own connection
+also contributes. Check access point retry rates, client signal and roaming
+history around an incident before attributing it to individual switches.
+
+Timing-only driver markers captured the following C-7 medians. Connect is
+the elapsed time around rawSocket.connect. Reply includes the interval from
+send completion to parse entry. These columns have independent medians.
+
+| Device | Poll count | TCP connect ms | Reply ms | Total ms | Max total ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Basement Stairs | 9 | 21 | 30 | 125 | 503 |
+| Great Room Front | 4 | 45 | 67.5 | 211.5 | 693 |
+| Great Room Rear | 5 | 23 | 54 | 156 | 270 |
+
+The 693 ms Front poll spent 207 ms connecting and 383 ms awaiting the
+callback. The 503 ms Basement poll spent 105 and 333 ms respectively.
+The prior 11-second delay did not recur during this shorter trace. Some
+samples coincided with Mac network probes, so these are diagnostic timings,
+not a before-and-after speed comparison.

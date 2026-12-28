@@ -54,7 +54,7 @@ metadata {
 	}
 }
 
-@Field static final String VERSION = "1.2.1"
+@Field static final String VERSION = "1.2.2"
 @Field static final int RENEW_PERIOD = 540
 @Field static final long SESSION_MS = 600000L
 
@@ -100,7 +100,10 @@ def refresh() { sendKlapRequest("get_device_info", [:]) }
 // Correct drift against the normal period even while polls are backed off.
 private int pollDelay(int base, int interval) {
     long id = device.id as Long
-    long slot = ((id * 7L + 44L) % 47L) * 50L
+    // The second group starts at the Stevie migration. Keep the first
+    // group's slots unchanged when adding the three P125M plugs.
+    long offset = id < 170L ? 44L : 11L
+    long slot = ((id * 7L + offset) % 47L) * 50L
     long phase = (slot.intdiv(47) * 6L + 1L) % base
     long adjustment = phase - (now().intdiv(1000) % base)
     if (adjustment > base.intdiv(2)) adjustment -= base
@@ -119,7 +122,9 @@ def alignPolling() {
 // Share TPAP's nine-minute clock. This coprime stride and offset place
 // the current KLAP devices between TPAP slots without a shared coordinator.
 private int klapPhaseSeconds() {
-    return (((device.id as Long) * 389L + 168L) % RENEW_PERIOD) as Integer
+    long id = device.id as Long
+    long position = id < 170L ? id * 389L + 168L : id * 71L + 34L
+    return (position % RENEW_PERIOD) as Integer
 }
 
 private void scheduleKlapRenewal() {

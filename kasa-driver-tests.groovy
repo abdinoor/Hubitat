@@ -20,6 +20,7 @@ Map state = [:], settings = [manualIp:'192.0.2.2', pollRefresh:60], jobs = [:], 
 Map data = [deviceIP:'192.0.2.1']
 List sent = [], published = []
 Map watchdog=[:]
+List cancellations=[]
 boolean failSend = false
 long clock = 103000L
 driver.binding = new Binding([
@@ -27,7 +28,7 @@ driver.binding = new Binding([
     now:{-> clock}, device:[id:107,displayName:'Fixture', currentValue:{ k -> events[k] }],
     getDataValue:{ k -> data[k] }, updateDataValue:{ k,v -> data[k]=v },
     runIn:{ delay,name,opts=[:] -> jobs[name]=delay*1000; if(name=="statusTimedOut")watchdog=opts.data }, runInMillis:{ delay,name -> jobs[name]=delay },
-    unschedule:{ String name=null -> if (name) jobs.remove(name); else jobs.clear() }, parseLanMessage:{ m -> m },
+    unschedule:{ String name=null -> if (name) { cancellations << name; jobs.remove(name) } else jobs.clear() }, parseLanMessage:{ m -> m },
     sendHubCommand:{ action -> sent << action; if (failSend) throw new IOException() },
     sendEvent:{ e -> published << e.name; events[e.name]=e.value },
     log:[warn:{ s -> }, info:{ s -> }, debug:{ s -> }]
@@ -99,6 +100,20 @@ test('Completed and superseded watchdogs do not flag communication errors') {
     assert state.awaitingStatus && events.commsError=='false'
     report([relay_state:0]); driver.statusTimedOut(watchdog)
     assert !state.awaitingStatus && events.commsError=='false'
+}
+test('Only valid sysinfo cancels a pending watchdog and leaves other jobs alone') {
+    driver.refresh()
+    driver.setLevel(52)
+    Map otherJobs = jobs.findAll { k,v -> k != 'statusTimedOut' }
+    cancellations.clear()
+    reply([system:[set_relay_state:[err_code:0]]])
+    report([relay_state:2])
+    assert jobs.statusTimedOut == 10000 && state.awaitingStatus && cancellations.empty
+    report([relay_state:1,brightness:52])
+    assert jobs == otherJobs && !state.awaitingStatus && cancellations == ['statusTimedOut']
+    report([relay_state:1,brightness:52])
+    assert cancellations.size() == 1
+    report([relay_state:0,brightness:52])
 }
 test('Dimming waits until after the transition for a status read') {
     driver.setLevel(140,500)

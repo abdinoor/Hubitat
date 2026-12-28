@@ -5,8 +5,8 @@ def loader=new GroovyClassLoader()
 loader.parseClass('package hubitat.helper; class HexUtils {}')
 loader.parseClass('package hubitat.device; enum Protocol { LAN }; class HubAction { enum Type { LAN_TYPE_UDPCLIENT }; enum Encoding { HEX_STRING } }')
 def fleet=[
-    kasa:[106,107,108,109,110,111,112,113,114,115,116,117,118,119,120,121,122,150,170],
-    'tapo-klap':[127,128,129,130,160,162,165,168,169],
+    kasa:[106,107,108,109,110,111,112,113,114,115,116,117,118,119,120,121,122,150],
+    'tapo-klap':[127,128,129,130,160,162,165,168,169,170,202,203,204],
     'tapo-tpap':[72,74,76,134,180],
     tuya:[80,82,83,84,133,163,164]
 ]
@@ -41,7 +41,7 @@ fleet.each { name,ids ->
         }
     }
 }
-assert slots.size()==40 && renewals.size()==14
+assert slots.size()==43 && renewals.size()==18
 Map schedule=[:]
 slots.each { id,slot ->
     for(int t=slot[1];t<2700;t+=slot[0]) {
@@ -51,4 +51,4 @@ slots.each { id,slot ->
     }
 }
 assert schedule.keySet().every { t -> !schedule[(t+1)%2700] && !schedule[(t+2)%2700] }
-println "PASS 40-device polling phases, drift correction, backoff and ${schedule.size()} nominal polls in 45 minutes"
+println "PASS 43-device polling phases, drift correction, backoff and ${schedule.size()} nominal polls in 45 minutes"

@@ -42,7 +42,7 @@ metadata {
 	}
 }
 
-@Field static final String VERSION = "1.1.3"
+@Field static final String VERSION = "1.1.4"
 
 def installed() {
     sendEvent(name: "connection", value: "LAN")
@@ -78,8 +78,8 @@ private void configureLan(boolean rebootRequested) {
 
 def refresh() {
     if (sendCmd("""{"system":{"get_sysinfo":{}}}""")) {
-        // Successful replies clear a cheap token. Avoid a scheduler delete on
-        // every reply. Stale callbacks cannot fail a newer or completed read.
+        // Keep the serial guard for a timeout already dispatched by the hub.
+        // A valid report retires all outstanding reads for this device.
         long token = ((state.statusSerial ?: 0L) as Long) + 1L
         state.statusSerial = token
         state.awaitingStatus = token
@@ -331,6 +331,7 @@ def setSysInfo(status) {
         handleCommsError()
         return
     }
+    boolean pending = state.awaitingStatus != null
     state.remove("awaitingStatus")
     checkReadback(switchStatus as Integer, status.brightness)
     resumePolling()
@@ -350,6 +351,8 @@ def setSysInfo(status) {
 	if (logData.size() > 0) {
 		LOG.desc "status changed: ${logData}"
 	}
+    // Publish the report before scheduler work. Leave polls and write checks alone.
+    if (pending) unschedule("statusTimedOut")
 }
 
 def setCommsError(boolean status) {

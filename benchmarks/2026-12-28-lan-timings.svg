@@ -1,0 +1,195 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1060" height="540" viewBox="0 0 1060 540" role="img" aria-labelledby="title desc">
+<title id="title">Hubitat LAN response time by start time</title>
+<desc id="desc">Each marker shows a scheduled driver read or session renewal. Vertical position is elapsed time on a logarithmic scale. Circles indicate normal reads and diamonds indicate renewals.</desc>
+<rect width="100%" height="100%" rx="10" fill="#f8fafc"/>
+<g font-family="system-ui, sans-serif" fill="#18354a">
+<text x="32" y="38" font-size="25" text-anchor="start" fill="#18354a" font-weight="650">Scheduled LAN requests</text>
+<text x="33" y="63" font-size="14" text-anchor="start" fill="#516a7d" font-weight="400">C-7   /   Dec 28, 2026   /   Eastern time   /   Logarithmic scale</text>
+<line x1="95" y1="449.0" x2="1015" y2="449.0" stroke="#dbe4ed"/>
+<text x="82" y="453.0" font-size="12" text-anchor="end" fill="#18354a" font-weight="400">10 ms</text>
+<line x1="95" y1="418.90639324707735" x2="1015" y2="418.90639324707735" stroke="#dbe4ed"/>
+<text x="82" y="422.90639324707735" font-size="12" text-anchor="end" fill="#18354a" font-weight="400">20 ms</text>
+<line x1="95" y1="379.12480900389687" x2="1015" y2="379.12480900389687" stroke="#dbe4ed"/>
+<text x="82" y="383.12480900389687" font-size="12" text-anchor="end" fill="#18354a" font-weight="400">50 ms</text>
+<line x1="95" y1="349.0312022509742" x2="1015" y2="349.0312022509742" stroke="#dbe4ed"/>
+<text x="82" y="353.0312022509742" font-size="12" text-anchor="end" fill="#18354a" font-weight="400">100 ms</text>
+<line x1="95" y1="318.93759549805156" x2="1015" y2="318.93759549805156" stroke="#dbe4ed"/>
+<text x="82" y="322.93759549805156" font-size="12" text-anchor="end" fill="#18354a" font-weight="400">200 ms</text>
+<line x1="95" y1="279.15601125487103" x2="1015" y2="279.15601125487103" stroke="#dbe4ed"/>
+<text x="82" y="283.15601125487103" font-size="12" text-anchor="end" fill="#18354a" font-weight="400">500 ms</text>
+<line x1="95" y1="249.06240450194844" x2="1015" y2="249.06240450194844" stroke="#96a8b5"/>
+<text x="82" y="253.06240450194844" font-size="12" text-anchor="end" fill="#18354a" font-weight="400">1 s</text>
+<line x1="95" y1="218.9687977490258" x2="1015" y2="218.9687977490258" stroke="#dbe4ed"/>
+<text x="82" y="222.9687977490258" font-size="12" text-anchor="end" fill="#18354a" font-weight="400">2 s</text>
+<line x1="95" y1="179.1872135058453" x2="1015" y2="179.1872135058453" stroke="#dbe4ed"/>
+<text x="82" y="183.1872135058453" font-size="12" text-anchor="end" fill="#18354a" font-weight="400">5 s</text>
+<line x1="95" y1="149.09360675292265" x2="1015" y2="149.09360675292265" stroke="#dbe4ed"/>
+<text x="82" y="153.09360675292265" font-size="12" text-anchor="end" fill="#18354a" font-weight="400">10 s</text>
+<line x1="95" y1="119.0" x2="1015" y2="119.0" stroke="#dbe4ed"/>
+<text x="82" y="123.0" font-size="12" text-anchor="end" fill="#18354a" font-weight="400">20 s</text>
+<line x1="95.0" y1="119" x2="95.0" y2="449" stroke="#dbe4ed"/>
+<text x="95.0" y="469" font-size="12" text-anchor="middle" fill="#18354a" font-weight="400">13:39:10</text>
+<line x1="197.22222222222223" y1="119" x2="197.22222222222223" y2="449" stroke="#dbe4ed"/>
+<text x="197.22222222222223" y="469" font-size="12" text-anchor="middle" fill="#18354a" font-weight="400">13:40:10</text>
+<line x1="299.44444444444446" y1="119" x2="299.44444444444446" y2="449" stroke="#dbe4ed"/>
+<text x="299.44444444444446" y="469" font-size="12" text-anchor="middle" fill="#18354a" font-weight="400">13:41:10</text>
+<line x1="401.6666666666667" y1="119" x2="401.6666666666667" y2="449" stroke="#dbe4ed"/>
+<text x="401.6666666666667" y="469" font-size="12" text-anchor="middle" fill="#18354a" font-weight="400">13:42:10</text>
+<line x1="503.8888888888889" y1="119" x2="503.8888888888889" y2="449" stroke="#dbe4ed"/>
+<text x="503.8888888888889" y="469" font-size="12" text-anchor="middle" fill="#18354a" font-weight="400">13:43:10</text>
+<line x1="606.1111111111111" y1="119" x2="606.1111111111111" y2="449" stroke="#dbe4ed"/>
+<text x="606.1111111111111" y="469" font-size="12" text-anchor="middle" fill="#18354a" font-weight="400">13:44:10</text>
+<line x1="708.3333333333334" y1="119" x2="708.3333333333334" y2="449" stroke="#dbe4ed"/>
+<text x="708.3333333333334" y="469" font-size="12" text-anchor="middle" fill="#18354a" font-weight="400">13:45:10</text>
+<line x1="810.5555555555555" y1="119" x2="810.5555555555555" y2="449" stroke="#dbe4ed"/>
+<text x="810.5555555555555" y="469" font-size="12" text-anchor="middle" fill="#18354a" font-weight="400">13:46:10</text>
+<line x1="912.7777777777778" y1="119" x2="912.7777777777778" y2="449" stroke="#dbe4ed"/>
+<text x="912.7777777777778" y="469" font-size="12" text-anchor="middle" fill="#18354a" font-weight="400">13:47:10</text>
+<line x1="1015.0" y1="119" x2="1015.0" y2="449" stroke="#dbe4ed"/>
+<text x="1015.0" y="469" font-size="12" text-anchor="middle" fill="#18354a" font-weight="400">13:48:10</text>
+<circle cx="38" cy="91" r="5" fill="#2463ac"/>
+<text x="50" y="96" font-size="14" text-anchor="start" fill="#18354a" font-weight="400">Kasa</text>
+<circle cx="189" cy="91" r="5" fill="#008369"/>
+<text x="201" y="96" font-size="14" text-anchor="start" fill="#18354a" font-weight="400">Tapo KLAP</text>
+<circle cx="340" cy="91" r="5" fill="#804aa7"/>
+<text x="352" y="96" font-size="14" text-anchor="start" fill="#18354a" font-weight="400">Tapo TPAP</text>
+<circle cx="491" cy="91" r="5" fill="#c14413"/>
+<text x="503" y="96" font-size="14" text-anchor="start" fill="#18354a" font-weight="400">Tuya</text>
+<text x="715" y="96" font-size="14" text-anchor="start" fill="#18354a" font-weight="400">●  Poll      ◆  Session renewal</text>
+<circle cx="101.2" cy="324.2" r="4.5" fill="#008369" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:39:13.659  Tapo KLAP #127  poll  177 ms  ok</title></circle>
+<circle cx="110.8" cy="325.7" r="4.5" fill="#804aa7" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:39:19.258  Tapo TPAP #134  poll  171 ms  ok</title></circle>
+<circle cx="116.7" cy="253.4" r="4.5" fill="#c14413" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:39:22.716  Tuya #80  poll  905 ms  ok</title></circle>
+<circle cx="126.2" cy="230.0" r="4.5" fill="#c14413" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:39:28.286  Tuya #163  poll  1551 ms  ok</title></circle>
+<circle cx="131.8" cy="325.0" r="4.5" fill="#804aa7" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:39:31.582  Tapo TPAP #72  poll  174 ms  ok</title></circle>
+<circle cx="141.6" cy="332.9" r="4.5" fill="#2463ac" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:39:37.381  Kasa #111  poll  145 ms  ok</title></circle>
+<circle cx="152.7" cy="316.0" r="4.5" fill="#008369" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:39:43.887  Tapo KLAP #168  poll  214 ms  ok</title></circle>
+<path d="M153.9,294.6l7,7 -7,7 -7,-7z" fill="#008369" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:39:44.570  Tapo KLAP #170  renew  298 ms  ok</title></path>
+<circle cx="156.4" cy="305.0" r="4.5" fill="#c14413" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:39:46.059  Tuya #164  poll  276 ms  ok</title></circle>
+<circle cx="162.7" cy="336.0" r="4.5" fill="#2463ac" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:39:49.733  Kasa #118  poll  135 ms  ok</title></circle>
+<circle cx="167.8" cy="315.0" r="4.5" fill="#c14413" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:39:52.738  Tuya #80  poll  219 ms  ok</title></circle>
+<circle cx="182.4" cy="312.1" r="4.5" fill="#008369" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:40:01.292  Tapo KLAP #128  poll  234 ms  ok</title></circle>
+<circle cx="187.6" cy="309.1" r="4.5" fill="#c14413" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:40:04.330  Tuya #133  poll  251 ms  ok</title></circle>
+<circle cx="203.5" cy="293.2" r="4.5" fill="#804aa7" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:40:13.689  Tapo TPAP #74  poll  362 ms  ok</title></circle>
+<path d="M200.7,197.6l7,7 -7,7 -7,-7z" fill="#804aa7" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:40:12.037  Tapo TPAP #72  renew  2782 ms  ok</title></path>
+<circle cx="214.1" cy="252.5" r="4.5" fill="#008369" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:40:19.885  Tapo KLAP #162  poll  924 ms  ok</title></circle>
+<circle cx="223.9" cy="275.9" r="4.5" fill="#2463ac" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:40:25.648  Kasa #112  poll  539 ms  ok</title></circle>
+<circle cx="219.0" cy="167.7" r="4.5" fill="#c14413" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:40:22.754  Tuya #80  poll  6518 ms  ok</title></circle>
+<circle cx="228.4" cy="182.3" r="4.5" fill="#c14413" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:40:28.303  Tuya #163  poll  4650 ms  ok</title></circle>
+<circle cx="234.3" cy="240.3" r="4.5" fill="#008369" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:40:31.772  Tapo KLAP #169  poll  1225 ms  ok</title></circle>
+<circle cx="243.6" cy="311.4" r="4.5" fill="#2463ac" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:40:37.244  Kasa #119  poll  238 ms  ok</title></circle>
+<path d="M248.7,295.4l7,7 -7,7 -7,-7z" fill="#008369" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:40:40.188  Tapo KLAP #128  renew  293 ms  ok</title></path>
+<circle cx="253.8" cy="273.8" r="4.5" fill="#008369" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:40:43.184  Tapo KLAP #129  poll  566 ms  ok</title></circle>
+<circle cx="258.7" cy="298.9" r="4.5" fill="#c14413" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:40:46.086  Tuya #164  poll  317 ms  ok</title></circle>
+<circle cx="265.3" cy="336.3" r="4.5" fill="#804aa7" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:40:49.986  Tapo TPAP #76  poll  134 ms  ok</title></circle>
+<circle cx="270.1" cy="264.9" r="4.5" fill="#c14413" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:40:52.774  Tuya #80  poll  694 ms  ok</title></circle>
+<circle cx="275.2" cy="335.7" r="4.5" fill="#2463ac" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:40:55.757  Kasa #106  poll  136 ms  ok</title></circle>
+<circle cx="279.4" cy="241.0" r="4.5" fill="#c14413" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:40:58.206  Tuya #82  poll  1203 ms  ok</title></circle>
+<circle cx="289.8" cy="282.7" r="4.5" fill="#c14413" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:41:04.345  Tuya #133  poll  461 ms  ok</title></circle>
+<circle cx="294.4" cy="296.2" r="4.5" fill="#2463ac" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:41:07.038  Kasa #113  poll  338 ms  ok</title></circle>
+<path d="M296.8,288.6l7,7 -7,7 -7,-7z" fill="#008369" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:41:08.466  Tapo KLAP #160  renew  342 ms  ok</title></path>
+<circle cx="310.3" cy="304.2" r="4.5" fill="#c14413" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:41:16.389  Tuya #83  poll  281 ms  ok</title></circle>
+<circle cx="315.6" cy="335.0" r="4.5" fill="#2463ac" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:41:19.505  Kasa #120  poll  138 ms  ok</title></circle>
+<circle cx="321.2" cy="267.6" r="4.5" fill="#c14413" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:41:22.789  Tuya #80  poll  653 ms  ok</title></circle>
+<circle cx="325.2" cy="325.5" r="4.5" fill="#008369" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:41:25.142  Tapo KLAP #130  poll  172 ms  ok</title></circle>
+<circle cx="330.7" cy="247.5" r="4.5" fill="#c14413" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:41:28.318  Tuya #163  poll  1037 ms  ok</title></circle>
+<circle cx="336.9" cy="270.5" r="4.5" fill="#008369" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:41:31.992  Tapo KLAP #202  poll  611 ms  ok</title></circle>
+<path d="M344.8,191.4l7,7 -7,7 -7,-7z" fill="#008369" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:41:36.593  Tapo KLAP #202  renew  3214 ms  ok</title></path>
+<circle cx="356.6" cy="335.0" r="4.5" fill="#2463ac" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:41:43.577  Kasa #107  poll  138 ms  ok</title></circle>
+<circle cx="361.0" cy="316.6" r="4.5" fill="#c14413" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:41:46.103  Tuya #164  poll  211 ms  ok</title></circle>
+<circle cx="372.4" cy="246.5" r="4.5" fill="#c14413" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:41:52.805  Tuya #80  poll  1062 ms  ok</title></circle>
+<circle cx="377.8" cy="335.7" r="4.5" fill="#2463ac" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:41:55.981  Kasa #114  poll  136 ms  ok</title></circle>
+<path d="M386.0,215.0l7,7 -7,7 -7,-7z" fill="#804aa7" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:42:00.809  Tapo TPAP #180  renew  1865 ms  ok</title></path>
+<circle cx="392.1" cy="289.9" r="4.5" fill="#c14413" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:42:04.364  Tuya #133  poll  390 ms  ok</title></circle>
+<circle cx="397.1" cy="311.6" r="4.5" fill="#2463ac" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:42:07.295  Kasa #121  poll  237 ms  ok</title></circle>
+<circle cx="417.4" cy="339.7" r="4.5" fill="#008369" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:42:19.253  Tapo KLAP #203  poll  124 ms  ok</title></circle>
+<circle cx="423.5" cy="287.0" r="4.5" fill="#c14413" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:42:22.822  Tuya #80  poll  417 ms  ok</title></circle>
+<circle cx="427.8" cy="335.7" r="4.5" fill="#2463ac" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:42:25.336  Kasa #108  poll  136 ms  ok</title></circle>
+<circle cx="432.9" cy="216.9" r="4.5" fill="#c14413" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:42:28.337  Tuya #163  poll  2096 ms  ok</title></circle>
+<circle cx="437.9" cy="236.4" r="4.5" fill="#008369" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:42:31.273  Tapo KLAP #165  poll  1340 ms  ok</title></circle>
+<circle cx="449.1" cy="311.4" r="4.5" fill="#2463ac" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:42:37.822  Kasa #115  poll  238 ms  ok</title></circle>
+<circle cx="459.3" cy="349.5" r="4.5" fill="#008369" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:42:43.803  Tapo KLAP #170  poll  99 ms  ok</title></circle>
+<circle cx="463.2" cy="307.7" r="4.5" fill="#c14413" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:42:46.122  Tuya #164  poll  259 ms  ok</title></circle>
+<path d="M465.3,308.6l7,7 -7,7 -7,-7z" fill="#008369" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:42:47.367  Tapo KLAP #203  renew  216 ms  ok</title></path>
+<circle cx="468.4" cy="332.6" r="4.5" fill="#2463ac" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:42:49.180  Kasa #122  poll  146 ms  ok</title></circle>
+<circle cx="474.7" cy="193.1" r="4.5" fill="#c14413" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:42:52.840  Tuya #80  poll  3632 ms  ok</title></circle>
+<circle cx="489.9" cy="338.0" r="4.5" fill="#008369" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:43:01.766  Tapo KLAP #204  poll  129 ms  ok</title></circle>
+<circle cx="494.3" cy="295.8" r="4.5" fill="#c14413" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:43:04.386  Tuya #133  poll  341 ms  ok</title></circle>
+<circle cx="498.8" cy="335.0" r="4.5" fill="#2463ac" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:43:07.028  Kasa #109  poll  138 ms  ok</title></circle>
+<path d="M505.9,292.5l7,7 -7,7 -7,-7z" fill="#008369" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:43:11.157  Tapo KLAP #127  renew  313 ms  ok</title></path>
+<circle cx="525.8" cy="266.8" r="4.5" fill="#c14413" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:43:22.863  Tuya #80  poll  664 ms  ok</title></circle>
+<circle cx="529.5" cy="304.0" r="4.5" fill="#2463ac" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:43:25.027  Kasa #116  poll  282 ms  ok</title></circle>
+<path d="M545.3,218.3l7,7 -7,7 -7,-7z" fill="#804aa7" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:43:34.315  Tapo TPAP #134  renew  1728 ms  ok</title></path>
+<circle cx="535.2" cy="144.7" r="4.5" fill="#c14413" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:43:28.353  Tuya #163  poll  11056 ms  ok</title></circle>
+<circle cx="560.8" cy="335.0" r="4.5" fill="#2463ac" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:43:43.432  Kasa #150  poll  138 ms  ok</title></circle>
+<circle cx="565.5" cy="300.8" r="4.5" fill="#c14413" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:43:46.139  Tuya #164  poll  304 ms  ok</title></circle>
+<circle cx="571.0" cy="349.0" r="4.5" fill="#008369" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:43:49.363  Tapo KLAP #160  poll  100 ms  ok</title></circle>
+<circle cx="576.9" cy="271.8" r="4.5" fill="#c14413" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:43:52.877  Tuya #80  poll  592 ms  ok</title></circle>
+<circle cx="581.8" cy="335.4" r="4.5" fill="#2463ac" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:43:55.758  Kasa #110  poll  137 ms  ok</title></circle>
+<circle cx="586.0" cy="282.6" r="4.5" fill="#c14413" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:43:58.220  Tuya #82  poll  462 ms  ok</title></circle>
+<path d="M587.0,287.6l7,7 -7,7 -7,-7z" fill="#008369" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:43:58.756  Tapo KLAP #204  renew  350 ms  ok</title></path>
+<circle cx="592.5" cy="318.9" r="4.5" fill="#804aa7" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:44:02.021  Tapo TPAP #180  poll  200 ms  ok</title></circle>
+<circle cx="596.6" cy="296.3" r="4.5" fill="#c14413" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:44:04.403  Tuya #133  poll  337 ms  ok</title></circle>
+<circle cx="602.3" cy="333.8" r="4.5" fill="#2463ac" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:44:07.780  Kasa #117  poll  142 ms  ok</title></circle>
+<circle cx="612.4" cy="342.6" r="4.5" fill="#008369" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:44:13.673  Tapo KLAP #127  poll  116 ms  ok</title></circle>
+<circle cx="617.0" cy="287.9" r="4.5" fill="#c14413" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:44:16.405  Tuya #83  poll  409 ms  ok</title></circle>
+<circle cx="621.9" cy="347.7" r="4.5" fill="#804aa7" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:44:19.273  Tapo TPAP #134  poll  103 ms  ok</title></circle>
+<circle cx="628.1" cy="250.7" r="4.5" fill="#c14413" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:44:22.893  Tuya #80  poll  962 ms  ok</title></circle>
+<circle cx="637.4" cy="282.7" r="4.5" fill="#c14413" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:44:28.368  Tuya #163  poll  461 ms  ok</title></circle>
+<circle cx="642.9" cy="325.7" r="4.5" fill="#804aa7" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:44:31.597  Tapo TPAP #72  poll  171 ms  ok</title></circle>
+<circle cx="652.8" cy="295.4" r="4.5" fill="#2463ac" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:44:37.398  Kasa #111  poll  344 ms  ok</title></circle>
+<path d="M655.1,296.4l7,7 -7,7 -7,-7z" fill="#008369" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:44:38.754  Tapo KLAP #130  renew  286 ms  ok</title></path>
+<circle cx="663.9" cy="296.3" r="4.5" fill="#008369" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:44:43.905  Tapo KLAP #168  poll  337 ms  ok</title></circle>
+<circle cx="667.7" cy="283.0" r="4.5" fill="#c14413" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:44:46.158  Tuya #164  poll  458 ms  ok</title></circle>
+<circle cx="673.8" cy="335.0" r="4.5" fill="#2463ac" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:44:49.751  Kasa #118  poll  138 ms  ok</title></circle>
+<circle cx="679.2" cy="293.7" r="4.5" fill="#c14413" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:44:52.908  Tuya #80  poll  358 ms  ok</title></circle>
+<circle cx="693.5" cy="335.4" r="4.5" fill="#008369" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:45:01.308  Tapo KLAP #128  poll  137 ms  ok</title></circle>
+<circle cx="698.8" cy="312.9" r="4.5" fill="#c14413" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:45:04.417  Tuya #133  poll  230 ms  ok</title></circle>
+<path d="M702.9,229.3l7,7 -7,7 -7,-7z" fill="#008369" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:45:06.803  Tapo KLAP #162  renew  1341 ms  ok</title></path>
+<circle cx="714.6" cy="311.4" r="4.5" fill="#804aa7" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:45:13.703  Tapo TPAP #74  poll  238 ms  ok</title></circle>
+<circle cx="725.2" cy="271.2" r="4.5" fill="#008369" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:45:19.900  Tapo KLAP #162  poll  601 ms  ok</title></circle>
+<circle cx="730.4" cy="274.9" r="4.5" fill="#c14413" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:45:22.923  Tuya #80  poll  551 ms  ok</title></circle>
+<circle cx="735.0" cy="284.9" r="4.5" fill="#2463ac" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:45:25.663  Kasa #112  poll  438 ms  ok</title></circle>
+<circle cx="739.7" cy="258.3" r="4.5" fill="#c14413" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:45:28.385  Tuya #163  poll  808 ms  ok</title></circle>
+<path d="M742.2,219.4l7,7 -7,7 -7,-7z" fill="#008369" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:45:29.880  Tapo KLAP #169  renew  1687 ms  ok</title></path>
+<circle cx="745.5" cy="316.2" r="4.5" fill="#008369" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:45:31.786  Tapo KLAP #169  poll  213 ms  ok</title></circle>
+<circle cx="754.8" cy="311.2" r="4.5" fill="#2463ac" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:45:37.261  Kasa #119  poll  239 ms  ok</title></circle>
+<circle cx="764.9" cy="303.9" r="4.5" fill="#008369" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:45:43.199  Tapo KLAP #129  poll  283 ms  ok</title></circle>
+<circle cx="770.0" cy="270.5" r="4.5" fill="#c14413" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:45:46.174  Tuya #164  poll  611 ms  ok</title></circle>
+<circle cx="776.5" cy="317.7" r="4.5" fill="#804aa7" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:45:50.001  Tapo TPAP #76  poll  206 ms  ok</title></circle>
+<circle cx="781.5" cy="254.0" r="4.5" fill="#c14413" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:45:52.938  Tuya #80  poll  892 ms  ok</title></circle>
+<circle cx="786.3" cy="335.0" r="4.5" fill="#2463ac" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:45:55.772  Kasa #106  poll  138 ms  ok</title></circle>
+<path d="M787.4,224.0l7,7 -7,7 -7,-7z" fill="#804aa7" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:45:56.428  Tapo TPAP #76  renew  1516 ms  ok</title></path>
+<circle cx="801.1" cy="301.2" r="4.5" fill="#c14413" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:46:04.433  Tuya #133  poll  301 ms  ok</title></circle>
+<circle cx="805.5" cy="284.8" r="4.5" fill="#2463ac" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:46:07.053  Kasa #113  poll  439 ms  ok</title></circle>
+<circle cx="826.8" cy="335.0" r="4.5" fill="#2463ac" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:46:19.520  Kasa #120  poll  138 ms  ok</title></circle>
+<circle cx="832.6" cy="211.5" r="4.5" fill="#c14413" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:46:22.953  Tuya #80  poll  2373 ms  ok</title></circle>
+<circle cx="836.4" cy="314.6" r="4.5" fill="#008369" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:46:25.155  Tapo KLAP #130  poll  221 ms  ok</title></circle>
+<circle cx="848.0" cy="220.0" r="4.5" fill="#008369" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:46:32.006  Tapo KLAP #202  poll  1952 ms  ok</title></circle>
+<circle cx="841.9" cy="160.5" r="4.5" fill="#c14413" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:46:28.399  Tuya #163  poll  7683 ms  ok</title></circle>
+<path d="M851.2,169.9l7,7 -7,7 -7,-7z" fill="#008369" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:46:33.831  Tapo KLAP #165  renew  5276 ms  ok</title></path>
+<circle cx="867.8" cy="335.0" r="4.5" fill="#2463ac" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:46:43.595  Kasa #107  poll  138 ms  ok</title></circle>
+<circle cx="872.2" cy="301.9" r="4.5" fill="#c14413" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:46:46.193  Tuya #164  poll  296 ms  ok</title></circle>
+<circle cx="883.8" cy="232.0" r="4.5" fill="#c14413" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:46:52.967  Tuya #80  poll  1483 ms  ok</title></circle>
+<circle cx="888.9" cy="296.3" r="4.5" fill="#2463ac" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:46:55.995  Kasa #114  poll  337 ms  ok</title></circle>
+<circle cx="892.7" cy="227.8" r="4.5" fill="#c14413" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:46:58.234  Tuya #82  poll  1632 ms  ok</title></circle>
+<circle cx="903.3" cy="298.9" r="4.5" fill="#c14413" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:47:04.448  Tuya #133  poll  317 ms  ok</title></circle>
+<circle cx="908.2" cy="305.1" r="4.5" fill="#2463ac" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:47:07.311  Kasa #121  poll  275 ms  ok</title></circle>
+<path d="M911.9,204.5l7,7 -7,7 -7,-7z" fill="#008369" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:47:09.474  Tapo KLAP #129  renew  2375 ms  ok</title></path>
+<circle cx="923.7" cy="301.6" r="4.5" fill="#c14413" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:47:16.422  Tuya #83  poll  298 ms  ok</title></circle>
+<circle cx="928.6" cy="296.0" r="4.5" fill="#008369" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:47:19.267  Tapo KLAP #203  poll  339 ms  ok</title></circle>
+<circle cx="934.9" cy="223.1" r="4.5" fill="#c14413" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:47:22.983  Tuya #80  poll  1819 ms  ok</title></circle>
+<circle cx="938.9" cy="335.0" r="4.5" fill="#2463ac" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:47:25.350  Kasa #108  poll  138 ms  ok</title></circle>
+<circle cx="949.0" cy="266.4" r="4.5" fill="#008369" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:47:31.288  Tapo KLAP #165  poll  670 ms  ok</title></circle>
+<circle cx="944.2" cy="180.9" r="4.5" fill="#c14413" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:47:28.416  Tuya #163  poll  4811 ms  ok</title></circle>
+<path d="M954.3,204.9l7,7 -7,7 -7,-7z" fill="#804aa7" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:47:34.397  Tapo TPAP #74  renew  2351 ms  ok</title></path>
+<circle cx="960.2" cy="335.0" r="4.5" fill="#2463ac" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:47:37.836  Kasa #115  poll  138 ms  ok</title></circle>
+<circle cx="970.4" cy="332.3" r="4.5" fill="#008369" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:47:43.816  Tapo KLAP #170  poll  147 ms  ok</title></circle>
+<circle cx="974.5" cy="291.8" r="4.5" fill="#c14413" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:47:46.210  Tuya #164  poll  374 ms  ok</title></circle>
+<circle cx="979.6" cy="335.0" r="4.5" fill="#2463ac" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:47:49.194  Kasa #122  poll  138 ms  ok</title></circle>
+<circle cx="986.0" cy="233.6" r="4.5" fill="#c14413" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:47:52.998  Tuya #80  poll  1429 ms  ok</title></circle>
+<path d="M998.5,256.6l7,7 -7,7 -7,-7z" fill="#008369" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:48:00.305  Tapo KLAP #168  renew  716 ms  ok</title></path>
+<circle cx="1001.0" cy="320.9" r="4.5" fill="#008369" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:48:01.781  Tapo KLAP #204  poll  191 ms  ok</title></circle>
+<circle cx="1005.6" cy="285.5" r="4.5" fill="#c14413" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:48:04.464  Tuya #133  poll  432 ms  ok</title></circle>
+<circle cx="1010.0" cy="335.4" r="4.5" fill="#2463ac" opacity="0.94" stroke="#fff" stroke-width="1"><title>13:48:07.043  Kasa #109  poll  137 ms  ok</title></circle>
+<text x="32" y="513" font-size="14" text-anchor="start" fill="#18354a" font-weight="400">Measured from driver entry to the status check. Hover over a point to see the device ID and elapsed time.</text>
+</g></svg>

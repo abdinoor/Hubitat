@@ -201,7 +201,7 @@ test('Recurring KLAP and TPAP slots stay separated across the full nine-minute c
         tpap.binding.device.id = id
         tpap.phaseSeconds()
     }
-    [128,129,130,127,162,165,160,169,168].each { id ->
+    [128,129,130,127,162,165,160,169,168,170,202,203,204].each { id ->
         driver.binding.device.id = id
         driver.initialize()
         assert jobs.poll.delay in 1..30

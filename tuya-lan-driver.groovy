@@ -73,7 +73,7 @@ metadata {
 @Field static final int SUFFIX              = 0x0000AA55
 
 
-@Field static final String VERSION = "1.1.6"
+@Field static final String VERSION = "1.1.7"
 @Field static final int MAX_FRAME_BYTES = 65536
 
 def installed() { initialize() }
@@ -176,6 +176,10 @@ private void queueTuya(int command, Map dps) {
     if (queue.size() >= 16) { LOG.warn "Tuya queue full; command rejected"; return }
     queue << [command: command, dps: dps]
     state.tuyaQueue = queue
+    // A newer user command takes priority over an idle read-back delay.
+    if (command == CONTROL && state.tuyaPending?.stage == "settling") {
+        state.tuyaPending = null
+    }
     drainTuyaQueue()
 }
 def drainTuyaQueue() {
@@ -219,7 +223,10 @@ def verifyTuya(Map token) {
     try { issueTuya(DP_QUERY, [:]) } catch (Exception e) { failTuyaSafe(e) }
 }
 def tuyaTimedOut(Map token) {
-    if (state.tuyaPending?.id == token?.id && state.tuyaPending?.seq == token?.seq) {
+    Map pending = state.tuyaPending
+    if (!pending || pending.id != token?.id || pending.seq != token?.seq) return
+    // The query timeout may already be in dispatch when settling starts.
+    if ((token.settling == true) == (pending.stage == "settling")) {
         failTuya("Response timed out; pending commands discarded")
     }
 }
@@ -242,6 +249,23 @@ private void failTuya(String reason) {
     if (device.currentValue("lastError") != reason) sendEvent(name: "lastError", value: reason)
     LOG.warn reason + "; no automatic command replay"
 }
+private void deferReadback(Map pending) {
+    int retries = (pending.retries ?: 0) as Integer
+    checkTuya(retries < 3, "Command acknowledged but read-back did not match")
+    // Reuse the command socket for the fast checks. On persistent mismatch
+    // let the relay settle and ask again over a fresh connection.
+    if (retries == 2) {
+        closeTuyaSocket()
+        state.tuyaRx = ""
+    }
+    pending.retries = retries + 1
+    pending.stage = "settling"
+    state.tuyaPending = pending
+    Map token = [id: pending.id, seq: pending.seq, settling: true]
+    runIn(12, "tuyaTimedOut", [data: token])
+    runInMillis([250, 650, 2500][retries], "verifyTuya", [data: token])
+}
+
 def parse(message) {
     try {
         String chunk = parseMessage(message)
@@ -277,15 +301,16 @@ def parse(message) {
                 issueTuya(DP_QUERY, [:])
             } else if (info.dps instanceof Map && (info.dps["1"] instanceof Boolean || info.dps["2"] instanceof Number)) {
                 if (pending.wanted && !pending.wanted.every { k, v -> info.dps[k] == v }) {
-                    // Some relays acknowledge before the new state is readable.
-                    // Retry only the query. Never send another control frame.
-                    int retries = (pending.retries ?: 0) as Integer
-                    checkTuya(retries < 2, "Command acknowledged but read-back did not match")
-                    pending.retries = retries + 1
-                    pending.stage = "settling"
-                    state.tuyaPending = pending
-                    runInMillis(retries == 0 ? 250 : 650, "verifyTuya",
-                        [data: [id: pending.id, seq: pending.seq]])
+                    // Never replay a write. If a newer control is queued, release
+                    // this transaction and let the new control verify its own state.
+                    if (state.tuyaQueue) {
+                        unschedule("tuyaTimedOut")
+                        closeTuyaSocket()
+                        state.tuyaPending = null
+                        runInMillis(50, "drainTuyaQueue")
+                    } else {
+                        deferReadback(pending)
+                    }
                     continue
                 }
                 unschedule("tuyaTimedOut")

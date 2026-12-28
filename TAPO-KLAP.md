@@ -1,6 +1,6 @@
 # Tapo KLAP LAN driver
 
-Version 1.2.0 retains the existing driver name and preference keys. No bridge is
+Version 1.2.2 retains the existing driver name and preference keys. No bridge is
 required. This is separate from the TPAP driver; do not change Island's TPAP
 assignment to use it.
 
@@ -33,9 +33,11 @@ to align with the device's slot. Shorter first intervals also apply when an
 older session has little time left.
 
 The two drivers use the same clock and different offsets based on Hubitat
-device IDs. The nine KLAP and five TPAP assignments tested on December 27,
+device IDs. The 13 KLAP and five TPAP assignments tested on December 27,
 2026 have recurring slots at least 23 seconds apart, including across the
-cycle boundary. This spacing is specific to these assignments. A new device
+cycle boundary. The original KLAP group keeps its slots. The second group
+starts with device 170 and uses separate offsets for renewals and normal
+polls so that new plugs do not coincide with kitchen dimmers. This spacing is specific to these assignments. A new device
 or a busy hub can change the observed gaps. The offline schedule test uses
 both driver files, so keep them together when running the tests.
 
@@ -87,3 +89,29 @@ devices were not individually tested; Island's TPAP driver was unchanged.
 
 Protocol reference: the local python-kasa implementation, corresponding to
 https://github.com/python-kasa/python-kasa/blob/master/kasa/transports/klaptransport.py.
+
+## Renewal timing on the C-7 · December 28
+
+Temporary log markers timed one naturally scheduled renewal for each of
+13 KLAP devices. All succeeded. No login was forced. The production driver
+was restored and verified with all 13 renewal schedules intact.
+
+| Sample | Total ms | First exchange ms | Second exchange ms | Status exchange ms | Other ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Median across 13 | 210 | 30 | 19 | 38 | 117 |
+| Great Room Sconces | 1,260 | 550 | 302 | 297 | 111 |
+| Christmas Tree Plug | 210 | 28 | 19 | 46 | 117 |
+| Den Fireplace Lights | 198 | 21 | 18 | 42 | 117 |
+
+Exchange time runs from just before the asynchronous HTTP call through
+callback entry. It includes network delay, device processing and Hubitat
+callback scheduling. The remaining column includes driver and scheduler
+work. Medians are independent. Great Room Sconces spent 1,149 ms in the
+three exchanges, with no unusual increase in other work. All other
+renewals took 192–291 ms. The previous 5,276 ms maximum did not recur.
+
+These results support retaining staggered renewals. Investigate network
+quality and device response before changing authentication logic. The
+Mac ping samples in TUYA-LAN.md also showed intermittent delays on the
+Sconces and Christmas Tree Plug. They used a different network path from
+the hub and cannot isolate the cause of a given renewal.

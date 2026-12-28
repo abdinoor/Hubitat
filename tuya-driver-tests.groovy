@@ -88,7 +88,7 @@ test('Independent Python AES, outbound frames, CRC, return code and version head
 test('Installation is self-contained, persists address first and schedules polling') {
     driver.installed()
     assert sent.size()==1 && sent[0].options.destinationAddress=='192.0.2.2:6668' && jobs.poll.delay==42
-    assert data.driverVersion=='1.1.6' && !data.containsKey('localKey') && !events.containsKey('localKey')
+    assert data.driverVersion=='1.1.7' && !data.containsKey('localKey') && !events.containsKey('localKey')
 }
 test('Successful read publishes confirmed state and clears errors') {
     finishRead(); assert events.switch=='off' && events.level==62 && events.commsError=='false' && events.lastError=='none'
@@ -166,12 +166,79 @@ test('Rejected commands and read-back mismatches are reported as failures') {
     fresh();finishRead();driver.on();driver.parse(response(state.tuyaPending.seq,7,null,1))
     assert events.switch=='off' && events.commsError=='true'
     fresh();finishRead();driver.on();driver.parse(response(state.tuyaPending.seq,7));finishRead()
-    [250,650].each { delay ->
+    [250,650,2500].each { delay ->
         assert jobs.verifyTuya.delay==delay && events.commsError=='false'
         serialized();driver.verifyTuya(jobs.verifyTuya.data);finishRead()
     }
     assert events.switch=='off' && events.commsError=='true' && events.lastError.contains('read-back')
-    assert sent.collect{decoded(it.message).command}==[10,7,10,10,10]
+    assert sent.collect{decoded(it.message).command}==[10,7,10,10,10,10]
+}
+def slowRelay = { ->
+    fresh()
+    finishRead()
+    driver.on()
+    driver.parse(response(state.tuyaPending.seq,7))
+    finishRead()
+    [250,650].each { delay ->
+        assert jobs.verifyTuya.delay==delay && state.tuyaSocketOpen
+        driver.verifyTuya(jobs.verifyTuya.data)
+        finishRead()
+    }
+    assert jobs.verifyTuya.delay==2500 && !state.tuyaSocketOpen
+    assert events.commsError=='false' && events.switch=='off'
+}
+test('A slow relay is confirmed using one fresh read and no additional control') {
+    slowRelay()
+    int connects=socketOps.count('connect')
+    def job=jobs.verifyTuya.data
+    def timeout=jobs.tuyaTimedOut.data
+    serialized()
+    driver.verifyTuya(job)
+    driver.verifyTuya(job)
+    driver.tuyaTimedOut(timeout)
+    assert socketOps.count('connect')==connects+1 && state.tuyaPending.stage=='query'
+    driver.parse(response(state.tuyaPending.seq,10,['1':true]))
+    assert events.switch=='on' && events.commsError=='false' && !state.tuyaPending
+    assert sent.collect{decoded(it.message).command}==[10,7,10,10,10,10]
+}
+test('A new command preempts the long delay and stale callbacks do nothing') {
+    slowRelay()
+    def job=jobs.verifyTuya.data
+    driver.off()
+    int priorCount=sent.size()
+    driver.verifyTuya(job)
+    driver.tuyaTimedOut(job)
+    assert sent.size()==priorCount && state.tuyaPending.stage=='control'
+    driver.parse(response(state.tuyaPending.seq,7));finishRead()
+    assert events.commsError=='false' && !state.tuyaPending
+}
+test('A queued control survives a stale read-back and verifies its own result') {
+    fresh();finishRead();driver.on()
+    driver.parse(response(state.tuyaPending.seq,7))
+    driver.off();finishRead()
+    assert !state.tuyaPending && jobs.drainTuyaQueue.delay==50
+    driver.drainTuyaQueue()
+    driver.parse(response(state.tuyaPending.seq,7));finishRead()
+    assert sent.collect{decoded(it.message).command}==[10,7,10,7,10]
+    assert events.commsError=='false' && events.switch=='off'
+}
+test('The settling watchdog is independent of an already dispatched read timeout') {
+    fresh();finishRead();driver.on()
+    driver.parse(response(state.tuyaPending.seq,7))
+    Map stale=jobs.tuyaTimedOut.data
+    finishRead()
+    driver.tuyaTimedOut(stale)
+    assert state.tuyaPending.stage=='settling'
+    driver.tuyaTimedOut(jobs.tuyaTimedOut.data)
+    driver.verifyTuya(jobs.verifyTuya.data)
+    assert !state.tuyaPending && events.commsError=='true' && sent.size()==3
+}
+test('A failed final reconnect never replays the control') {
+    slowRelay()
+    int priorCount=sent.size()
+    throwConnect=true
+    driver.verifyTuya(jobs.verifyTuya.data)
+    assert sent.size()==priorCount && events.commsError=='true' && !state.tuyaPending
 }
 test('Cancelled watchdogs cannot abort a later stage or a completed transaction') {
     fresh()

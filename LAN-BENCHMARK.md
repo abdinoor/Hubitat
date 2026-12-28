@@ -146,3 +146,43 @@ A final check with aligned polling issued five refreshes each to Basement,
 Garage and Powder Room. Total runtimes were 160, 107 and 114 ms across
 15 calls per device, or 32, 21.4 and 22.8 ms per refresh. All three stayed
 healthy. These are batch means, separate from the single-refresh medians.
+
+## Local TP-Link inventory follow-up
+
+Run the read-only inventory from the repository root using the project's
+Python environment. The local installation has python-kasa 0.10.2. Discovery
+was also checked in an isolated 0.13.0 environment. Pass the LAN broadcast
+address for the interface connected to the devices.
+
+```sh
+venv/bin/python kasa-inventory.py --hub 192.168.4.63 --target 192.168.7.255
+```
+
+The script compares [python-kasa discovery](https://python-kasa.readthedocs.io/en/latest/guides/discover.html)
+against Hubitat's device list and writes CSV to standard output. It never
+calls a Hubitat command or edits a device. A hardware match uses the MAC
+and outlet suffix where applicable. An IP-only match needs separate identity
+verification before changing addresses. A missing response can be packet
+loss. Repeat discovery before investigating a missing device.
+
+The December 27 reconciliation found 35 TP-Link units with 36 Hubitat
+entries, including a two-outlet KP200. The updated fixture covers 18 Kasa,
+13 KLAP, five TPAP and seven Tuya entries. This replaces the earlier
+40-entry schedule with 594 nominal polls over 45 minutes. The 18 Tapo
+renewal slots remain at least 23 seconds apart.
+
+## Kasa 1.1.4 timeout cancellation · December 28
+
+C-7 driver 697 revision 124 cancels statusTimedOut after publishing a valid
+pending status. A write ACK, malformed packet or missing outlet cannot disarm
+the watchdog. Serial checks still protect against a callback already dispatched.
+The ten-second timeout and failure backoff are unchanged.
+
+Before deployment five successful refreshes left five timeout jobs on each of
+Basement, Garage and Powder Room. After deployment the same test left only
+the normal poll on all three. A repeat covering the timeout window measured
+10 calls for five refreshes on each device and 128, 128 and 131 ms total
+device runtime respectively. That averages 25.8 ms per refresh. The baseline
+included extra work on two devices. The evidence supports fewer callbacks,
+but does not establish a reduction in CPU use. All 18 entries retained a
+poll and reported healthy communication. Only read commands were used.
