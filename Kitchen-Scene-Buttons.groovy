@@ -1,4 +1,4 @@
-// Single presses for the kitchen scene. Double taps remain in Button Controller.
+// Single presses select scenes. Double taps adjust lit kitchen dimmers.
 definition(name: "Kitchen Scene Buttons", namespace: "abdinoor", author: "Dan Abdinoor",
     description: "Activate the kitchen scene by mode from either paddle.",
     category: "Convenience", singleThreaded: false, iconUrl: "", iconX2Url: "")
@@ -11,7 +11,7 @@ def setupPage() {
     dynamicPage(name: "setupPage", title: "Kitchen scene buttons", install: true, uninstall: true) {
         section("Controls") {
             input "paddles", "capability.pushableButton", title: "Kitchen scene switches", multiple: true, required: true
-            input "enabled", "bool", title: "Handle single presses and mode changes", defaultValue: false
+            input "enabled", "bool", title: "Handle button gestures and mode changes", defaultValue: false
         }
         section("Dimmers") {
             input "accent", "capability.switchLevel", title: "Island, sink and undercabinet", multiple: true, required: true
@@ -36,6 +36,7 @@ def updated() {
     }
     atomicState.active = loads.any { it.currentValue("switch") == "on" }
     subscribe(settings.paddles, "pushed", "pressed", [filterEvents:false])
+    subscribe(settings.paddles, "doubleTapped", "adjust", [filterEvents:false])
     subscribe(location, "mode", "modeChanged")
     subscribe(loads, "switch.off", "turnedOff")
 }
@@ -50,6 +51,22 @@ def pressed(evt) {
         atomicState.active = false
         sendScene(allLights().collectEntries { light -> [(light.id.toString()):0] })
     }
+}
+
+// Preserve Button Controller's conditional +/-20 point actions, including the
+// replacement undercabinet dimmer. Mudroom belongs to the single-press scene only.
+def adjust(evt) {
+    if (!(evt.value in ["1", "2"])) return
+    int step = evt.value == "1" ? 20 : -20
+    Map levels = [:]
+    for (light in settings.accent + [settings.counter, settings.middle, settings.hall]) {
+        if (light.currentValue("switch") != "on") continue
+        def current = light.currentValue("level")
+        if (current == null) continue
+        int target = Math.max(1, Math.min(100, (current as Integer) + step))
+        if (target != (current as Integer)) levels[light.id.toString()] = target
+    }
+    if (levels) sendScene(levels)
 }
 
 def turnedOff(evt) {

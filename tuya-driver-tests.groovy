@@ -34,7 +34,7 @@ driver.binding=new Binding([device: [currentValue: { String k -> events[k] }],
         },
         close:{->socketOps<<'close'}]],
     runIn:{int delay,String name,Map opts=[:]->jobs[name]=[delay:delay,data:opts.data]},
-    runInMillis:{int delay,String name->jobs[name]=[delay:delay]},
+    runInMillis:{int delay,String name,Map opts=[:]->jobs[name]=[delay:delay,data:opts.data]},
     unschedule:{String name=null->if(name)jobs.remove(name);else jobs.clear()},
     log:[debug:{s->logs<<s.toString()},warn:{s->logs<<s.toString()}]])
 driver.run()
@@ -74,7 +74,7 @@ test('Independent Python AES, outbound frames, CRC, return code and version head
 test('Installation is self-contained, persists address first and schedules polling') {
     driver.installed()
     assert sent.size()==1 && sent[0].options.destinationAddress=='192.0.2.2:6668' && jobs.poll.delay==60
-    assert data.driverVersion=='1.1.3' && !data.containsKey('localKey') && !events.containsKey('localKey')
+    assert data.driverVersion=='1.1.4' && !data.containsKey('localKey') && !events.containsKey('localKey')
 }
 test('Successful read publishes confirmed state and clears errors') {
     finishRead(); assert events.switch=='off' && events.level==62 && events.commsError=='false' && events.lastError=='none'
@@ -152,7 +152,21 @@ test('Rejected commands and read-back mismatches are reported as failures') {
     fresh();finishRead();driver.on();driver.parse(response(state.tuyaPending.seq,7,null,1))
     assert events.switch=='off' && events.commsError=='true'
     fresh();finishRead();driver.on();driver.parse(response(state.tuyaPending.seq,7));finishRead()
+    [250,650].each { delay ->
+        assert jobs.verifyTuya.delay==delay && events.commsError=='false'
+        serialized();driver.verifyTuya(jobs.verifyTuya.data);finishRead()
+    }
     assert events.switch=='off' && events.commsError=='true' && events.lastError.contains('read-back')
+    assert sent.collect{decoded(it.message).command}==[10,7,10,10,10]
+}
+test('Delayed verification succeeds once and stale jobs cannot replay writes') {
+    fresh();finishRead();driver.on();driver.parse(response(state.tuyaPending.seq,7));finishRead()
+    Map token=jobs.verifyTuya.data
+    driver.verifyTuya(token);driver.verifyTuya(token)
+    driver.parse(response(state.tuyaPending.seq,10,['1':true]))
+    assert events.switch=='on' && !state.tuyaPending
+    driver.off();driver.verifyTuya(token)
+    assert sent.size()==5 && state.tuyaPending.stage=='control'
 }
 test('Watchdogs drop work without replay and ignore obsolete timeout tokens') {
     fresh();Map old=jobs.tuyaTimedOut.data;finishRead();driver.on();driver.off()

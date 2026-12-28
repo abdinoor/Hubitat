@@ -72,7 +72,7 @@ metadata {
 @Field static final int SUFFIX              = 0x0000AA55
 
 
-@Field static final String VERSION = "1.1.3"
+@Field static final String VERSION = "1.1.4"
 @Field static final int MAX_FRAME_BYTES = 65536
 
 def installed() { initialize() }
@@ -193,6 +193,13 @@ private void issueTuya(int command, Map dps) {
     if (command == CONTROL) payload.dps = dps
     sendLanCmd(next as Integer, command, JsonOutput.toJson(payload))
 }
+// Keep the watchdog armed while waiting. A delayed job must never verify a
+// different transaction, even after Initialize or a newer user command.
+def verifyTuya(Map token) {
+    Map pending = state.tuyaPending
+    if (!pending || pending.stage != "settling" || pending.id != token?.id || pending.seq != token?.seq) return
+    try { issueTuya(DP_QUERY, [:]) } catch (Exception e) { failTuyaSafe(e) }
+}
 def tuyaTimedOut(Map token) {
     if (state.tuyaPending?.id == token?.id && state.tuyaPending?.seq == token?.seq) {
         failTuya("Response timed out; pending commands discarded")
@@ -226,7 +233,7 @@ def parse(message) {
         for (Map decoded : splitTuyaFrames(chunk)) {
             Map pending = state.tuyaPending
             boolean status = decoded.command == STATUS
-            boolean matches = pending && pending.seq == requestSeq && (
+            boolean matches = pending && pending.stage != "settling" && pending.seq == requestSeq && (
                 (decoded.seq == pending.seq && decoded.command == (pending.stage == "control" ? CONTROL : DP_QUERY)) ||
                 (status && (decoded.seq == 0 || decoded.seq == pending.seq)))
             if (!matches && !status) continue
@@ -251,8 +258,18 @@ def parse(message) {
                 // An ACK is not proof that switch/level changed. Query the actual state.
                 issueTuya(DP_QUERY, [:])
             } else if (info.dps instanceof Map && (info.dps["1"] instanceof Boolean || info.dps["2"] instanceof Number)) {
-                checkTuya((pending.wanted ?: [:]).every { k, v -> info.dps[k] == v },
-                    "Command acknowledged but read-back did not match")
+                if (pending.wanted && !pending.wanted.every { k, v -> info.dps[k] == v }) {
+                    // Some relays acknowledge before the new state is readable.
+                    // Retry only the query. Never send another control frame.
+                    int retries = (pending.retries ?: 0) as Integer
+                    checkTuya(retries < 2, "Command acknowledged but read-back did not match")
+                    pending.retries = retries + 1
+                    pending.stage = "settling"
+                    state.tuyaPending = pending
+                    runInMillis(retries == 0 ? 250 : 650, "verifyTuya",
+                        [data: [id: pending.id, seq: pending.seq]])
+                    continue
+                }
                 unschedule("tuyaTimedOut")
                 resumePolling()
                 state.tuyaPending = null

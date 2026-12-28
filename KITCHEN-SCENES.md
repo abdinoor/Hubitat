@@ -7,8 +7,16 @@ target. A visible light change also depends on the device and dimmer fade.
 ## Live configuration
 
 Kitchen Scene Buttons handles both paddles. The original Kitchen Room Lights
-instance remains installed and disabled for rollback. Button Controller still
-owns double taps. The new app does not listen for holds or double taps.
+instance remains installed and disabled for rollback. The two old Button Controller
+double-tap rules are disabled. Holds remain unassigned.
+
+Double-tapping the upper or lower paddle adjusts currently lit kitchen dimmers
+by +20 or −20 percentage points. The range is 1–100% so dimming cannot turn
+a load off. This includes the replacement undercabinet dimmer. Mudroom and
+unlit loads are skipped. In a live test, upper on one remote moved four loads
+from 2% to 22% and lower on the other restored 2%. The first commands came
+after 122 and 163 ms. The last level reports arrived after 325 and 360 ms.
+The hub generated both gestures through the Zooz driver.
 
 The app sends three groups independently. Island, Sink and Undercabinet run on
 the button handler. Counter and Middle share a scheduled job. Hall and Mudroom

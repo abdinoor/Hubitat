@@ -1,10 +1,10 @@
 #!/usr/bin/env groovy
 // The installed Room Lighting mode table, with device names standing in for IDs.
 def app = new GroovyShell().parse(new File('Kitchen-Scene-Buttons.groovy'))
-Map calls=[:], power=[:], state=[:], location=[mode:'Night']
+Map brightness=[:], calls=[:], power=[:], state=[:], location=[mode:'Night']
 List subscriptions=[], warnings=[]
 def dimmer = { String name ->
-    [id:name,displayName:name,currentValue:{ k -> power[name] ?: 'off' },
+    [id:name,displayName:name,currentValue:{ k -> k=='level' ? brightness[name] : (power[name] ?: 'off') },
      off:{ -> calls[name]=0 }, setLevel:{ int level -> calls[name]=level }]
 }
 Map settings=[enabled:false,paddles:['a','b'],accent:['island','sink','under'].collect(dimmer),
@@ -23,7 +23,7 @@ app.run()
 app.installed()
 assert subscriptions.empty && calls.isEmpty()
 settings.enabled=true; app.updated()
-assert subscriptions==['pushed','mode','switch.off'] && !state.active
+assert subscriptions==['pushed','doubleTapped','mode','switch.off'] && !state.active
 app.modeChanged([value:'Day']); flush()
 assert calls.isEmpty()
 def expected = [Dawn:[8,8,8,8,8,0,0],Day:[62,62,62,62,62,62,62],Evening:[32,32,32,0,0,32,30],Night:[2,2,2,2,0,0,null]]
@@ -44,6 +44,11 @@ power.sink='off'; app.turnedOff([:]); assert !state.active
 app.pressed([value:'1']); app.pressed([value:'2']); flush()
 assert calls.size()==7 && calls.values().every { it==0 }
 calls.clear(); app.pressed([value:'1']); calls.clear(); clock+=6000L; flush(); assert calls.isEmpty()
+power.putAll([island:'on',under:'on',middle:'on',mudroom:'on',hall:'on'])
+brightness.putAll([island:92,under:2,middle:65,mudroom:30,sink:20])
+app.adjust([value:'1']); flush(); assert calls==[island:100,under:22,middle:85]
+calls.clear(); app.adjust([value:'2']); flush(); assert calls==[island:72,under:1,middle:45]
+calls.clear(); app.adjust([value:'3']); flush(); assert calls.isEmpty()
 settings.accent[0].setLevel={ level -> throw new IOException() }
 calls.clear(); app.pressed([value:'1']); flush(); assert calls.sink==2 && calls.hall==0 && warnings.size()==1
 settings.middle=settings.counter; app.updated(); assert subscriptions.empty && warnings.size()==2

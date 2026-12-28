@@ -1,0 +1,72 @@
+# Motion lighting on the C-7 · 2026-12-27
+
+Install Motion-Lights.groovy as one Room Motion Lights instance per room.
+Each instance handles motion directly, waits for all its sensors to clear,
+then starts a single off timer. New motion invalidates the previous deadline.
+A three-second window covers pending commands and their switch reports.
+An off command still in flight can be reversed by fresh motion.
+
+## Live settings
+
+| Room | Active app | Previous app (disabled) | Sensors | Lights | Delay |
+| --- | ---: | ---: | --- | --- | --- |
+| Basement | 216 | 203 | Zone 144 | Main 107 first, stairs 80 | 8 min after zone clears |
+| Garage | 217 | 201 | 174 and 199 | 108 | 8 min |
+| Workshop | 218 | 202 | 175 | 111 | 8 min |
+| Guest Bath | 219 | 208 | 198 | 160 | 5 min |
+| Powder Room | 220 | 206 | 40 | 120 | 4 min Day, 8 min Evening |
+
+Basement and Garage accept manual on as a trigger. The originating switch
+never receives its own on command. The basement zone still has its own
+600-second timeout. Workshop only activates from motion.
+
+The two bathroom instances activate in Day and Evening. Guest Bath uses
+100% and 70% respectively. Powder Room uses 62% and 33% and leaves manually
+lit lights alone. The separate 15-minute Guest Bath shutoff still covers
+both the main and shower lights. Outdoor scheduling and the two 60-minute
+hall timers remain on their existing rules.
+
+## Benchmark
+
+The goal was one activation per load and a first command within 150 ms of
+a motion event reaching the app. The table uses Hubitat event timestamps in
+milliseconds. Confirmation means a reported switch change. Sensor radio
+latency, basement zone processing and visible light output were not measured.
+
+| Room | Earlier first command | New first command | Last on confirmation | Runs |
+| --- | ---: | ---: | ---: | ---: |
+| Basement | 100–255 | 64–80 | 804–946 | 3 |
+| Garage | 37–355 | 70–90 | 426–485 | 2 |
+| Workshop | 46–399 | 79–86 | 416–431 | 2 |
+| Guest Bath | 60–372 | 64–69 | 196–277 | 2 |
+| Powder Room | 70–385 | 68 | 534–550 | 2 |
+
+The earlier ranges come from retained real motion events. The new samples
+used a temporary virtual motion sensor on the hub, actual lights, Day levels
+for bathroom tests and a three-second test timer. The hub stayed in Night.
+The test sensor and overrides were removed. The short runs measure dispatch
+and device response under test conditions. They do not establish long-term
+tail latency. The subsequent off-in-flight guard was tested locally.
+
+An earlier basement run issued three on commands per load and the stairs
+reported on 10.245 seconds after zone activation. With the new app each load
+received one on per trial. In two initial tests with stairs first, dispatch
+took 166–185 ms and one stairs off confirmation took 3.288 seconds. With
+the main light first, stairs off reports followed the command by 318–465 ms.
+Manual activation of Main also produced one stairs command and no echo.
+Kitchen Hall was separately verified on at 32% and back off. Guest Hall
+was unreachable and its timer could not be tested.
+
+## Verification and rollback
+
+Run `groovy motion-lights-tests.groovy`, `groovy kitchen-scene-tests.groovy`
+and `groovy tuya-driver-tests.groovy` from the repository root. Tuya tests
+use the Python environment described in TUYA-LAN.md.
+
+For a room rollback disable the active app before enabling its previous
+instance. Verify occupancy and any pending shutoff after switching handlers.
+To roll back double taps, restore Kitchen-Scene-Buttons.groovy from b0eb7b1
+and save its installed settings again to rebuild subscriptions. The previous
+rules 165 and 166 had broken device references and need repair before use.
+For the earlier Tuya driver restore tuya-lan-driver.groovy from b0eb7b1 and
+initialize each Tuya device.

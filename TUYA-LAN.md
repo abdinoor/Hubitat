@@ -1,4 +1,4 @@
-# Tuya LAN Device 1.1.3
+# Tuya LAN Device 1.1.4
 
 Standalone Hubitat driver for the existing Tuya 3.3 AES-ECB/CRC32 devices.
 Existing preference names, device identities, and DP mapping are preserved:
@@ -18,8 +18,11 @@ for Tuya 3.4/3.5 or arbitrary product datapoint mappings.
   decryption. CRC detects corruption, not malicious tampering/authentication.
 - Sequence numbers are persisted and incremented before transmission.
 - Commands run one at a time with a bounded queue and a 12-second watchdog.
-  An acknowledgement triggers a status query; switch/level events come only
-  from validated device reports. Failures discard pending work without replay.
+  An acknowledgement triggers a status query. When the device still reports
+  the old value, the driver schedules up to two more reads after 250 ms and
+  then 650 ms. Each callback checks the transaction and sequence. The watchdog
+  stays armed during the wait. Only validated reports produce switch and level
+  events. A persistent mismatch fails without replaying the write.
 - Binary TCP uses Hubitat's rawSocket interface, not the HubAction request/response
   path. A connection is opened for each transaction, reused for command read-back,
   and closed on completion, failure, Initialize or uninstall. Uncorrelated socket
