@@ -1,5 +1,5 @@
 #!/usr/bin/env groovy
-// The installed Room Lighting mode table, with device names standing in for IDs.
+// Kitchen presets and button gestures, with device names standing in for IDs.
 def app = new GroovyShell().parse(new File('Kitchen-Scene-Buttons.groovy'))
 Map brightness=[:], calls=[:], power=[:], state=[:], location=[mode:'Night']
 List subscriptions=[], warnings=[], writes=[]
@@ -26,7 +26,7 @@ settings.enabled=true; app.updated()
 assert subscriptions==['pushed','doubleTapped','mode','switch.off'] && !state.active
 app.modeChanged([value:'Day']); flush()
 assert calls.isEmpty()
-def expected = [Dawn:[8,8,8,8,8,0,0],Day:[62,62,62,62,62,62,62],Evening:[32,32,32,0,0,32,30],Night:[2,2,2,2,0,0,null]]
+def expected = [Dawn:[8,8,8,8,8,0,0],Day:[64,64,64,64,64,64,64],Evening:[32,32,32,0,0,32,30],Night:[2,2,2,2,0,0,null]]
 def order=['island','sink','under','counter','middle','hall','mudroom']
 expected.each { mode, levels ->
     location.mode=mode; calls.clear(); writes.clear(); app.pressed([value:'1'])
@@ -38,11 +38,12 @@ expected.each { mode, levels ->
     calls.clear(); writes.clear(); app.pressed([value:'2']); flush()
     assert writes.size()==7
     assert calls.size()==7 && calls.values().every { it==0 } && !state.active
+    app.turnedOff([:])
 }
 calls.clear(); app.pressed([value:'3']); assert calls.isEmpty()
 app.pressed([value:'1']); flush(); power.sink='on'; app.turnedOff([:])
 assert state.active
-app.modeChanged([value:'Day']); flush(); assert calls.values().every { it==62 }
+app.modeChanged([value:'Day']); flush(); assert calls.values().every { it==64 }
 power.sink='off'; app.turnedOff([:]); assert !state.active
 app.pressed([value:'1']); app.pressed([value:'2']); flush()
 assert calls.size()==7 && calls.values().every { it==0 }
@@ -52,7 +53,51 @@ brightness.putAll([island:92,under:2,middle:65,mudroom:30,sink:20])
 app.adjust([value:'1']); assert jobs*.group==['counter']; flush(); assert calls==[island:100,under:22,middle:85]
 calls.clear(); app.adjust([value:'2']); flush(); assert calls==[island:72,under:1,middle:45]
 calls.clear(); app.adjust([value:'3']); flush(); assert calls.isEmpty()
+// Apply simulated LAN reports after each gesture. Both paddles share the preset.
+def report = { ->
+    calls.each { name, value ->
+        power[name] = value ? 'on' : 'off'
+        if (value) brightness[name] = value
+    }
+}
+def press = { button, paddle ->
+    calls.clear()
+    app.pressed([value:button,deviceId:paddle])
+    flush()
+    report()
+}
+power.clear(); brightness.clear(); app.turnedOff([:])
+press('2','a'); assert calls.isEmpty()
+press('1','a'); assert state.preset=='Night' && calls.island==2
+press('1','b'); assert state.preset=='Dawn' && calls.middle==8
+press('1','a'); assert state.preset=='Evening'
+assert order.collect { calls[it] } == [32,32,32,32,32,32,30]
+calls.clear(); app.adjust([value:'1']); flush(); report()
+assert state.preset=='Evening' && calls.counter==52 && !calls.containsKey('mudroom')
+brightness.sink=87
+press('1','b'); assert state.preset=='Day' && calls.sink==87 && calls.counter==64
+2.times {
+    press('1','a')
+    assert state.preset=='Full' && calls.size()==7 && calls.values().every { it==100 }
+}
+assert location.mode=='Night'
+// Down followed by immediate Up must ignore stale Full reports.
+app.pressed([value:'2']); calls.clear(); app.pressed([value:'1']); flush(); report()
+assert state.preset=='Night' && calls.island==2 && calls.middle==0 && calls.mudroom==0
+press('2','a'); assert !state.active && !state.preset && power.values().every { it=='off' }
+press('1','b'); assert calls.island==2
+press('1','a')
+location.mode='Evening'; calls.clear(); app.modeChanged([value:'Evening']); flush(); report()
+assert state.preset=='Evening' && order.collect { calls[it] }==expected.Evening
+press('1','b'); assert order.collect { calls[it] }==expected.Day
+power.clear(); app.turnedOff([:]); assert !state.active && !state.preset
+location.mode='Night'; power.counter='on'; brightness.counter=2
+press('1','a'); assert state.preset=='Dawn' && calls.counter==8
+press('2','a')
+calls.clear(); app.pressed([value:'1']); app.pressed([value:'1']); flush()
+assert state.preset=='Dawn' && calls.counter==8
+press('2','b')
 settings.accent[0].setLevel={ level -> throw new IOException() }
 calls.clear(); app.pressed([value:'1']); flush(); assert calls.sink==2 && calls.hall==0 && warnings.size()==1
 settings.middle=settings.counter; app.updated(); assert subscriptions.empty && warnings.size()==2
-println 'PASS kitchen modes, paddles, activation, switch-off tracking, failure isolation and duplicate protection'
+println 'PASS kitchen preset progression, resets, modes, paddles, activation, switch-off tracking, failure isolation and duplicate protection'

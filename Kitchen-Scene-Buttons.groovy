@@ -1,6 +1,6 @@
-// Single presses select scenes. Double taps adjust lit kitchen dimmers.
+// Single Up advances kitchen presets without changing the hub mode. Double taps adjust lit kitchen dimmers.
 definition(name: "Kitchen Scene Buttons", namespace: "abdinoor", author: "Dan Abdinoor",
-    description: "Activate the kitchen scene by mode from either paddle.",
+    description: "Activate or brighten the kitchen scene from either paddle.",
     category: "Convenience", singleThreaded: false, iconUrl: "", iconX2Url: "")
 
 preferences {
@@ -28,6 +28,9 @@ def updated() {
     unsubscribe()
     unschedule()
     atomicState.scene = null
+    atomicState.offUntil = null
+    atomicState.preset = null
+    atomicState.active = false
     if (!settings.enabled) return
     List loads = allLights()
     if (loads*.id.unique().size() != loads.size()) {
@@ -45,12 +48,32 @@ private List allLights() {
     return settings.accent + [settings.counter, settings.middle, settings.hall, settings.mudroom]
 }
 
+private boolean anyLit() {
+    return allLights().any { it.currentValue("switch") == "on" }
+}
+
 def pressed(evt) {
-    if (evt.value == "1") applyScene(location.mode)
-    else if (evt.value == "2") {
+    if (!(evt.value in ["1", "2"])) return
+    // A second press can arrive before any of the LAN confirmations.
+    // After Down, reports from the previous scene may still show lights on.
+    boolean pendingOff = (atomicState.offUntil ?: 0L) > now()
+    boolean lit = atomicState.active || (!pendingOff && anyLit())
+    if (evt.value == "2") {
+        if (!lit) return
+        atomicState.offUntil = now() + 3000L
         atomicState.active = false
+        atomicState.preset = null
         sendScene(allLights().collectEntries { light -> [(light.id.toString()):0] })
+        return
     }
+    if (!lit) {
+        applyScene(location.mode)
+        return
+    }
+    // Manually lit kitchens start one step above the current hub mode.
+    String current = atomicState.preset ?: location.mode
+    String next = [Night:"Dawn", Dawn:"Evening", Evening:"Day", Day:"Full", Full:"Full"][current]
+    applyScene(next ?: current, true)
 }
 
 // Preserve Button Controller's conditional +/-20 point actions, including the
@@ -70,7 +93,11 @@ def adjust(evt) {
 }
 
 def turnedOff(evt) {
-    if (atomicState.active && !allLights().any { it.currentValue("switch") == "on" }) atomicState.active = false
+    if ((atomicState.active || atomicState.offUntil) && !anyLit()) {
+        atomicState.offUntil = null
+        atomicState.active = false
+        atomicState.preset = null
+    }
 }
 
 def modeChanged(evt) {
@@ -79,10 +106,11 @@ def modeChanged(evt) {
 
 // Zero means off. At night activation leaves the mudroom alone.
 // Send commands even when the last polled state agrees: wall switches can change independently.
-private void applyScene(String mode) {
+private void applyScene(String mode, boolean stepping = false) {
     Map scene = [
         Dawn:    [accent:8,  counter:8,  middle:8,  hall:0,  mudroom:0],
-        Day:     [accent:62, counter:62, middle:62, hall:62, mudroom:62],
+        Full:    [accent:100, counter:100, middle:100, hall:100, mudroom:100],
+        Day:     [accent:64, counter:64, middle:64, hall:64, mudroom:64],
         Evening: [accent:32, counter:0,  middle:0,  hall:32, mudroom:30],
         Night:   [accent:2,  counter:2,  middle:0,  hall:0,  mudroom:null]
     ][mode]
@@ -90,10 +118,25 @@ private void applyScene(String mode) {
         log.warn "No kitchen scene for mode ${mode}"
         return
     }
+    // Up supersedes queued Down jobs. Carry the Mudroom off command into
+    // Night if the previous job has not yet taken effect.
+    if (scene.mudroom == null && (atomicState.offUntil ?: 0L) > now()) scene.mudroom = 0
+    if (atomicState.offUntil) atomicState.offUntil = null
+    atomicState.preset = mode
     atomicState.active = true
     Map levels = settings.accent.collectEntries { light -> [(light.id.toString()):scene.accent] }
     ["counter","middle","hall","mudroom"].each { role ->
         if (scene[role] != null) levels[settings[role].id.toString()] = scene[role]
+    }
+    if (stepping) {
+        // A brighter preset must not dim a manually raised light or extinguish
+        // a lit fixture omitted by the new mode (e.g. Counter at Evening).
+        for (light in allLights()) {
+            if (light.currentValue("switch") != "on") continue
+            String id = light.id.toString()
+            int target = (levels[id] ?: scene.accent) as Integer
+            levels[id] = Math.max(target, (light.currentValue("level") ?: 0) as Integer)
+        }
     }
     sendScene(levels)
 }

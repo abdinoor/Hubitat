@@ -4,7 +4,7 @@ The goal was to reach the first kitchen driver within 150 ms and all six
 within 400 ms of a Zooz single press reaching Hubitat. This is a dispatch
 target. A visible light change also depends on the device and dimmer fade.
 
-## Live configuration
+## Button behavior
 
 Kitchen Scene Buttons handles both paddles. The original Kitchen Room Lights
 instance remains installed and disabled for rollback. The two old Button Controller
@@ -25,18 +25,34 @@ so an obsolete job can stop. It also drops work older than five seconds.
 A driver call that has already started can finish. Running one job per light
 was slower on the C-7.
 
-Button 1 activates the current mode. Button 2 turns all seven loads off,
-including Mudroom. While active, the scene follows hub mode changes. An
-all-off report clears activation. Levels below came from the previous app.
+With the lights off, single Up activates the current Hubitat mode. With
+lights on, Up advances one kitchen preset from the last selection or,
+for manually lit lights, from the hub mode. Both paddles share the same
+selection. The order is Night → Dawn → Evening → Day → Full. Another Up
+at Full selects 100% again. The hub mode never changes.
+
+When stepping up, a lit fixture that would otherwise turn off follows the
+new accent level. For example, Counter and Middle rise from 8% to 32%
+on Dawn → Evening. A brighter fixture keeps its current level. Double
+taps leave the preset selection intact.
+
+Single Down turns all seven loads off, including Mudroom, and clears the
+selection. An all-off report also resets it. For up to three seconds
+after Down, Up ignores stale on reports and starts at the current mode.
+When the hub changes mode while the scene is active, the app applies the
+new mode exactly. Full is a kitchen preset only.
+
+The table shows the base targets before the stepping rules apply.
 
 | Mode | Island, Sink, Undercabinet | Counter | Middle | Hall | Mudroom |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Dawn | 8% | 8% | 8% | Off | Off |
-| Day | 62% | 62% | 62% | 62% | 62% |
+| Day | 64% | 64% | 64% | 64% | 64% |
 | Evening | 32% | Off | Off | 32% | 30% |
 | Night | 2% | 2% | Off | Off | Unchanged |
+| Full | 100% | 100% | 100% | 100% | 100% |
 
-## Live measurements
+## Historical live measurements before preset stepping
 
 The tests used the Zooz driver Push command at night. Hubitat recorded a
 pushed event, the triggering app, command events, and confirmed switch events.
