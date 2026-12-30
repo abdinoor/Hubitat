@@ -1,6 +1,6 @@
 # Tapo KLAP LAN driver
 
-Version 1.2.2 retains the existing driver name and preference keys. No bridge is
+Version 1.2.3 retains the existing driver name and preference keys. No bridge is
 required. This is separate from the TPAP driver; do not change Island's TPAP
 assignment to use it.
 

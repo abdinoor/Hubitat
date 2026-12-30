@@ -73,13 +73,14 @@ metadata {
 @Field static final int SUFFIX              = 0x0000AA55
 
 
-@Field static final String VERSION = "1.1.7"
+@Field static final String VERSION = "1.1.8"
 @Field static final int MAX_FRAME_BYTES = 65536
 
 def installed() { initialize() }
 def updated() { initialize() }
 def initialize() {
     unschedule()
+    state.remove("confirmed")
     closeTuyaSocket()
     ["tuyaDiagnostic", "tuyaDiagnosticPacket", "tuyaDiagnosticTransport"].each { state.remove(it) }
     state.tuyaPending = null
@@ -148,9 +149,24 @@ private int pollDelay(int base, int interval) {
     return Math.min(2147483647L, interval + adjustment) as Integer
 }
 
+// Standalone drivers cache only validated device reports. Never extend the
+// window on a skipped command, or use an older report during a reversal.
+private boolean freshReport(boolean afterWrite) {
+    Map report = state.confirmed
+    if (!report || (afterWrite && !report.write) || state.tuyaPending || state.tuyaQueue) return false
+    long age = now() - report.at
+    return age >= 0L && age < 3000L && device.currentValue("commsError") == "false"
+}
+
+private boolean redundant(boolean power, level) {
+    if (!freshReport(false)) return false
+    Map report = state.confirmed
+    return report.power == power && (level == null || report.level == level)
+}
+
 def poll() {
     alignPolling()
-    refresh()
+    if (!freshReport(true)) refresh()
 }
 
 def alignPolling() {
@@ -171,6 +187,10 @@ private void resumePolling() {
     }
 }
 private void queueTuya(int command, Map dps) {
+    if (command == CONTROL) {
+        if (redundant(dps["1"], dps["2"])) return
+        state.remove("confirmed")
+    }
     List queue = state.tuyaQueue ?: []
     if (command == DP_QUERY && (state.tuyaPending || queue.any { it.command == DP_QUERY })) return
     if (queue.size() >= 16) { LOG.warn "Tuya queue full; command rejected"; return }
@@ -187,6 +207,7 @@ def drainTuyaQueue() {
     try {
         List queue = state.tuyaQueue
         Map request = queue.remove(0)
+        if (request.command == CONTROL) state.remove("confirmed")
         state.tuyaQueue = queue
         long serial = ((state.tuyaSerial ?: 0) as Long) + 1L
         state.tuyaSerial = serial
@@ -237,6 +258,7 @@ private void failTuyaSafe(Exception e) {
     failTuya(reason)
 }
 private void failTuya(String reason) {
+    state.remove("confirmed")
     if (state.tuyaPending?.command == DP_QUERY) {
         state.pollFailures = Math.min(6, ((state.pollFailures ?: 0) as Integer) + 1)
     }
@@ -314,6 +336,10 @@ def parse(message) {
                     continue
                 }
                 unschedule("tuyaTimedOut")
+                if (info.dps["1"] instanceof Boolean) {
+                    // Compare native DP units without rounding fractional percentages.
+                    state.confirmed = [at:now(), power:info.dps["1"], level:info.dps["2"], write:!!pending.wanted]
+                }
                 resumePolling()
                 state.tuyaPending = null
                 closeTuyaSocket()
@@ -408,6 +434,7 @@ String decryptPayload(String hex, byte[] key) {
     return new String(decrypt(key, payload), "UTF-8")
 }
 def updateStatus(Map response) {
+    state.remove("confirmed")
     Map dps = response.dps
     if (!(dps instanceof Map)) return
     if (dps["2"] != null) {

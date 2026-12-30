@@ -19,7 +19,7 @@ fleet.each { name,ids ->
         int base=intervals[id] ?: 300
         int delay=0
         Map state=[:]
-        driver.binding=new Binding([device:[id:id],state:state,metadata:{Closure c->},
+        driver.binding=new Binding([device:[id:id,currentValue:{key -> 'false'}],state:state,metadata:{Closure c->},
             settings:[pollSeconds:base],now:{->clock},getDataValue:{key->base.toString()},
             runIn:{seconds,method->assert method=='poll'; delay=seconds}])
         driver.run()
@@ -34,11 +34,21 @@ fleet.each { name,ids ->
         clock+=2000L
         driver.alignPolling()
         assert delay==base-2
-        if(name in ['kasa','tuya']) {
-            state.pollFailures=6
-            driver.alignPolling()
-            assert delay==898
-        }
+        state.confirmed=[at:clock,power:true,level:50,write:false]
+        assert driver.redundant(true,50) && !driver.redundant(false,null)
+        assert !driver.freshReport(true) && !driver.redundant(true,51)
+        state.confirmed.write=true
+        assert driver.freshReport(true)
+        driver.binding.device.currentValue={ k -> 'true' }
+        assert !driver.freshReport(true) && !driver.redundant(true,50)
+        driver.binding.device.currentValue={ k -> 'false' }
+        state.confirmed.at=clock+1
+        assert !driver.redundant(true,50)
+        state.confirmed.at=clock-3000L
+        assert !driver.freshReport(true) && !driver.redundant(true,50)
+        state.pollFailures=6
+        driver.alignPolling()
+        assert delay==898
     }
 }
 assert slots.size()==43 && renewals.size()==18
@@ -52,3 +62,4 @@ slots.each { id,slot ->
 }
 assert schedule.keySet().every { t -> !schedule[(t+1)%2700] && !schedule[(t+2)%2700] }
 println "PASS 43-device polling phases, drift correction, backoff and ${schedule.size()} nominal polls in 45 minutes"
+return [fleet:fleet, slots:slots, loader:loader]

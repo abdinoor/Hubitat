@@ -1,0 +1,108 @@
+{
+  "affected_tapo": {
+    "170": {
+      "calls": 13,
+      "observed_poll_slots": 9,
+      "runtime_ms": 608
+    },
+    "202": {
+      "calls": 13,
+      "observed_poll_slots": 9,
+      "runtime_ms": 622
+    },
+    "74": {
+      "calls": 13,
+      "observed_poll_slots": 9,
+      "runtime_ms": 595
+    }
+  },
+  "all_events": {
+    "matched": 0
+  },
+  "devices": 43,
+  "families": {
+    "Kasa LAN Device": {
+      "calls": 288,
+      "runtime_ms": 12723
+    },
+    "Tapo KLAP LAN Device": {
+      "calls": 444,
+      "runtime_ms": 22933
+    },
+    "Tapo TPAP LAN Device": {
+      "calls": 185,
+      "runtime_ms": 23964
+    },
+    "Tuya LAN Device": {
+      "calls": 399,
+      "runtime_ms": 66693
+    }
+  },
+  "last_30_minutes": {
+    "devices": 43,
+    "families": {
+      "Kasa LAN Device": {
+        "calls": 192,
+        "runtime_ms": 8223
+      },
+      "Tapo KLAP LAN Device": {
+        "calls": 298,
+        "runtime_ms": 14898
+      },
+      "Tapo TPAP LAN Device": {
+        "calls": 127,
+        "runtime_ms": 16409
+      },
+      "Tuya LAN Device": {
+        "calls": 266,
+        "runtime_ms": 44747
+      }
+    },
+    "max_hub_counts": {
+      "pending": 0,
+      "queued": 0,
+      "running": 1
+    },
+    "runtime_ms_per_min": 2810.05,
+    "samples": 121,
+    "samples_without_exactly_one_job": {
+      "108/poll": 1,
+      "170/renewKlapSession": 121,
+      "202/renewKlapSession": 121,
+      "74/renewSession": 121,
+      "76/renewSession": 1
+    },
+    "seconds": 1799.48
+  },
+  "max_hub_counts": {
+    "pending": 0,
+    "queued": 0,
+    "running": 1
+  },
+  "retained_events": {
+    "Kasa LAN Device": {
+      "matched": 0
+    },
+    "Tapo KLAP LAN Device": {
+      "matched": 0
+    },
+    "Tapo TPAP LAN Device": {
+      "matched": 0
+    },
+    "Tuya LAN Device": {
+      "matched": 0
+    }
+  },
+  "runtime_ms_per_min": 2805.45,
+  "samples": 181,
+  "samples_without_exactly_one_job": {
+    "108/poll": 1,
+    "127/renewKlapSession": 1,
+    "170/renewKlapSession": 181,
+    "202/renewKlapSession": 181,
+    "74/renewSession": 181,
+    "76/renewSession": 2
+  },
+  "seconds": 2701.45,
+  "start_epoch": 1798596342.814064
+}

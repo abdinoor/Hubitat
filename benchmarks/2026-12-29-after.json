@@ -1,0 +1,126 @@
+{
+  "affected_tapo": {
+    "170": {
+      "calls": 9,
+      "observed_poll_slots": 5,
+      "runtime_ms": 537
+    },
+    "202": {
+      "calls": 7,
+      "observed_poll_slots": 4,
+      "runtime_ms": 453
+    },
+    "74": {
+      "calls": 12,
+      "observed_poll_slots": 5,
+      "runtime_ms": 554
+    }
+  },
+  "all_events": {
+    "command-off": 9,
+    "command-setLevel": 11,
+    "matched": 15,
+    "max_ms": 470,
+    "median_ms": 297,
+    "p95_ms": 470
+  },
+  "devices": 43,
+  "families": {
+    "Kasa LAN Device": {
+      "calls": 296,
+      "runtime_ms": 12729
+    },
+    "Tapo KLAP LAN Device": {
+      "calls": 434,
+      "runtime_ms": 21686
+    },
+    "Tapo TPAP LAN Device": {
+      "calls": 219,
+      "runtime_ms": 26248
+    },
+    "Tuya LAN Device": {
+      "calls": 413,
+      "runtime_ms": 65304
+    }
+  },
+  "last_30_minutes": {
+    "devices": 43,
+    "families": {
+      "Kasa LAN Device": {
+        "calls": 192,
+        "runtime_ms": 8146
+      },
+      "Tapo KLAP LAN Device": {
+        "calls": 292,
+        "runtime_ms": 14452
+      },
+      "Tapo TPAP LAN Device": {
+        "calls": 116,
+        "runtime_ms": 14258
+      },
+      "Tuya LAN Device": {
+        "calls": 266,
+        "runtime_ms": 42631
+      }
+    },
+    "max_hub_counts": {
+      "pending": 0,
+      "queued": 0,
+      "running": 0
+    },
+    "runtime_ms_per_min": 2649.25,
+    "samples": 121,
+    "samples_without_exactly_one_job": {
+      "117/poll": 3,
+      "170/renewKlapSession": 121,
+      "202/renewKlapSession": 121,
+      "74/renewSession": 121
+    },
+    "seconds": 1800.22
+  },
+  "max_hub_counts": {
+    "pending": 0,
+    "queued": 0,
+    "running": 1
+  },
+  "retained_events": {
+    "Kasa LAN Device": {
+      "command-off": 1,
+      "command-setLevel": 1,
+      "matched": 2,
+      "max_ms": 318,
+      "median_ms": 309.5,
+      "p95_ms": 318
+    },
+    "Tapo KLAP LAN Device": {
+      "matched": 0
+    },
+    "Tapo TPAP LAN Device": {
+      "command-off": 6,
+      "command-setLevel": 9,
+      "matched": 11,
+      "max_ms": 427,
+      "median_ms": 220,
+      "p95_ms": 427
+    },
+    "Tuya LAN Device": {
+      "command-off": 2,
+      "command-setLevel": 1,
+      "matched": 2,
+      "max_ms": 470,
+      "median_ms": 408.5,
+      "p95_ms": 470
+    }
+  },
+  "runtime_ms_per_min": 2797.43,
+  "samples": 181,
+  "samples_without_exactly_one_job": {
+    "117/poll": 3,
+    "160/renewKlapSession": 1,
+    "170/renewKlapSession": 181,
+    "202/renewKlapSession": 181,
+    "74/renewSession": 181
+  },
+  "seconds": 2701.77,
+  "start_epoch": 1798599114.6923058
+}

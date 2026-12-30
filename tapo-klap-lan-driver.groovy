@@ -54,7 +54,7 @@ metadata {
 	}
 }
 
-@Field static final String VERSION = "1.2.2"
+@Field static final String VERSION = "1.2.3"
 @Field static final int RENEW_PERIOD = 540
 @Field static final long SESSION_MS = 600000L
 
@@ -63,6 +63,7 @@ def initialize() { startKlap(true) }
 def resetSession() { updated() }
 
 def updated() {
+    state.remove("pollFailures")
     state.klapRetryAfter = 0
     state.klapAuthBlocked = false
     startKlap(false)
@@ -71,6 +72,7 @@ def updated() {
 // Hub startup must not override a device lockout or transport cooldown.
 private void startKlap(boolean stagger) {
     unschedule()
+    state.remove("confirmed")
     state.klapActive = null
     state.klapQueue = []
     state.klapSession = null
@@ -111,13 +113,31 @@ private int pollDelay(int base, int interval) {
     return Math.min(2147483647L, interval + adjustment) as Integer
 }
 
+// Standalone drivers cache only validated device reports. Never extend the
+// window on a skipped command, or use an older report during a reversal.
+private boolean freshReport(boolean afterWrite) {
+    Map report = state.confirmed
+    if (!report || (afterWrite && !report.write) || state.klapActive || state.klapQueue) return false
+    long age = now() - report.at
+    return age >= 0L && age < 3000L && device.currentValue("commsError") == "false"
+}
+
+private boolean redundant(boolean power, level) {
+    if (!freshReport(false)) return false
+    Map report = state.confirmed
+    return report.power == power && (level == null || report.level == level)
+}
+
 def poll() {
     alignPolling()
-    refresh()
+    if (!freshReport(true)) refresh()
 }
 def alignPolling() {
-    int interval = getRefreshSeconds()
-    runIn(pollDelay(interval, interval), "poll")
+    int base = getRefreshSeconds()
+    int failures = (state.pollFailures ?: 0) as Integer
+    int interval = base
+    if (base < 900 && failures >= 2) interval = Math.min(900, base << (failures - 1))
+    runIn(pollDelay(base, interval), "poll")
 }
 // Share TPAP's nine-minute clock. This coprime stride and offset place
 // the current KLAP devices between TPAP slots without a shared coordinator.
@@ -633,6 +653,10 @@ private void sendKlapRequest(String method, Map params, boolean renewal = false)
         return
     }
     List queue = state.klapQueue ?: []
+    if (method == "set_device_info") {
+        if (redundant(params.device_on, params.brightness)) return
+        state.remove("confirmed")
+    }
     if (method == "get_device_info" && (state.klapActive || queue)) return
     // A write can replace an unsent maintenance read. Its verification still
     // refreshes the device. Never preempt a transmitted request or another write.
@@ -753,6 +777,12 @@ def klapResponse(resp, Map token) {
                         "Command acknowledged but read-back did not match")
                 }
                 setCommsError(false)
+                state.confirmed = [at:now(), power:reply.result.device_on, level:brightness,
+                                   write:state.klapActive.command.method == "set_device_info"]
+                if (state.pollFailures) {
+                    state.remove("pollFailures")
+                    alignPolling()
+                }
                 if (device.currentValue("lastError") != "none") sendEvent(name: "lastError", value: "none")
                 state.klapActive = null
                 if (!state.klapSession.renewAt) scheduleKlapRenewal()
@@ -777,6 +807,12 @@ private void klapFailSafe(Exception e) {
     klapFail(reason)
 }
 private void klapFail(String reason) {
+    state.remove("confirmed")
+    // Back off failed reads only. Keep the authentication block and transport cooldown independent.
+    if (state.klapActive?.command?.method == "get_device_info" && !state.klapAuthBlocked) {
+        state.pollFailures = Math.min(6, ((state.pollFailures ?: 0) as Integer) + 1)
+        if (state.pollFailures >= 2) alignPolling()
+    }
     state.klapActive = null
     state.klapQueue = []
     state.klapHandshake = null

@@ -42,7 +42,7 @@ metadata {
 	}
 }
 
-@Field static final String VERSION = "1.1.4"
+@Field static final String VERSION = "1.1.5"
 
 def installed() {
     sendEvent(name: "connection", value: "LAN")
@@ -54,6 +54,7 @@ def updated() { configureLan(settings.rebootDev == true) }
 
 private void configureLan(boolean rebootRequested) {
     unschedule()
+    state.remove("confirmed")
     state.remove("verification")
     state.remove("awaitingStatus")
     state.remove("pollFailures")
@@ -113,9 +114,24 @@ private int pollDelay(int base, int interval) {
     return Math.min(2147483647L, interval + adjustment) as Integer
 }
 
+// Standalone drivers cache only validated device reports. Never extend the
+// window on a skipped command, or use an older report during a reversal.
+private boolean freshReport(boolean afterWrite) {
+    Map report = state.confirmed
+    if (!report || (afterWrite && !report.write) || state.verification || state.awaitingStatus) return false
+    long age = now() - report.at
+    return age >= 0L && age < 3000L && device.currentValue("commsError") == "false"
+}
+
+private boolean redundant(boolean power, level) {
+    if (!freshReport(false)) return false
+    Map report = state.confirmed
+    return report.power == power && (level == null || report.level == level)
+}
+
 def poll() {
     alignPolling()
-    refresh()
+    if (!freshReport(true)) refresh()
 }
 
 def alignPolling() {
@@ -137,6 +153,7 @@ private void resumePolling() {
 }
 
 def reboot() {
+    state.remove("confirmed")
 	sendCmd("""{"${sysService()}":{"reboot":{"delay":1}}}""")
 }
 
@@ -154,6 +171,8 @@ def off() {
 }
 
 def setRelayState(onOff) {
+    if (redundant(onOff == 1, null)) return
+    state.remove("confirmed")
     String plug = getDataValue("plugNo")?.trim()
     Map command = [system:[set_relay_state:[state:onOff]]]
     if (plug) command.context = [child_ids:[getDataValue("plugId") ?: plug]]
@@ -174,6 +193,8 @@ def setLevel(level, transTime = 100) {
         off()
         return
     }
+    if (redundant(true, level)) return
+    state.remove("confirmed")
     // Preserve this driver's millisecond transition argument. Read after the fade.
     int duration = transTime == null ? 100 : transTime as Integer
     duration = Math.min(Integer.MAX_VALUE - 100, Math.max(0, duration))
@@ -191,12 +212,19 @@ private void verifyAfterWrite(int power, Integer level, int delay) {
 
 private void checkReadback(int power, level) {
     Map target = state.verification
-    if (!target || now() < target.due) return
-    state.remove("verification")
-    if (now() - target.due < 3000L &&
-        (power != target.power || (target.level != null && level != target.level))) {
-        runInMillis(250, "refresh")
+    if (target && now() < target.due) return
+    boolean matched = target && power == target.power && (target.level == null || level == target.level)
+    if (target) {
+        state.remove("verification")
+        if (!matched) {
+            if (!target.retry && now() - target.due < 3000L) {
+                state.verification = [power:target.power, level:target.level, retry:true, due:now() + 250L]
+                runInMillis(250, "refresh")
+            }
+            return
+        }
     }
+    state.confirmed = [at:now(), power:power == 1, level:level, write:matched]
 }
 
 def presetLevel(level) {
@@ -215,6 +243,7 @@ def checkLevel(level) {
 }
 
 def presetBrightness(level) {
+    state.remove("confirmed")
     level = checkLevel(level)
     if (level == null) return
     LOG.desc "presetLevel: [level: ${level}]"
@@ -356,6 +385,7 @@ def setSysInfo(status) {
 }
 
 def setCommsError(boolean status) {
+    if (status) state.remove("confirmed")
     String value = status.toString()
     if (device.currentValue("commsError") != value) sendEvent(name: "commsError", value: value)
 }

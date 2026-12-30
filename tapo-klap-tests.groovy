@@ -112,6 +112,17 @@ test('Commands publish read-back only, with two distinct sequence numbers') {
     secureReply([error_code:0,result:[device_on:true,brightness:62]])
     assert events.switch=='on' && events.commsError=='false' && state.klapActive==null
 }
+test('Fresh verified level skips a write and poll, then expires without sliding') {
+    int count=requests.size()
+    serialized(); driver.on(); driver.setLevel(62); driver.poll()
+    assert requests.size()==count && jobs.poll
+    clock+=2999L; driver.on(); assert requests.size()==count
+    clock++; driver.on(); assert requests.size()==count+1
+    state.pollFailures=3; driver.alignPolling()
+    int backedOff=jobs.poll.delay
+    secureReply([error_code:0]); secureReply([error_code:0,result:[device_on:true,brightness:62]])
+    assert !state.pollFailures && jobs.poll.delay==backedOff-600
+}
 test('Read-back mismatch reports failure rather than optimistic success') {
     driver.off(); secureReply([error_code:0]); secureReply([error_code:0,result:[device_on:true,brightness:62]])
     assert events.commsError=='true' && events.lastError.contains('read-back') && state.klapSession==null
@@ -183,7 +194,7 @@ test('Completed callback schedules the next queued command using the same serial
 test('Poll during a write uses the verification read without an extra job or duplicate events') {
     fresh(); finishHandshake()
     Map info = [error_code:0, result:[device_on:true, brightness:60]]
-    secureReply(info); published.clear()
+    secureReply(info); published.clear(); clock += 3001L
     driver.on(); driver.poll(); secureReply([error_code:0]); driver.refresh(); secureReply(info)
     assert !state.klapQueue && !state.klapActive && !jobs.drainKlapQueue && published.empty
 }
@@ -259,5 +270,22 @@ test('A legacy session near expiry schedules an early read without stretching it
     state.klapSession=[expires:clock+10000L]
     driver.scheduleKlapRenewal()
     assert jobs.renewKlapSession.delay==1 && state.klapSession.expires==clock+10000L
+}
+test('Repeated failed reads slow only the scheduled poll and preserve the cooldown') {
+    driver.resetSession()
+    driver.initialize()
+    settings.pollSeconds=300
+    data.pollRefresh='300'
+    driver.alignPolling()
+    int normal=jobs.poll.delay
+    [0,300,600,600].each { extra ->
+        state.klapActive=[command:[method:'get_device_info']]
+        driver.klapFail('offline fixture')
+        assert jobs.poll.delay==normal+extra
+        assert state.klapRetryAfter==clock+300000L
+        clock+=900000L
+    }
+    driver.resetSession()
+    assert !state.pollFailures
 }
 println 'Offline tests passed: ' + checks

@@ -109,7 +109,7 @@ def modeChanged(evt) {
 }
 
 // Zero means off. At night activation leaves the mudroom alone.
-// Send commands even when the last polled state agrees: wall switches can change independently.
+// A cached level alone cannot establish that a wall switch is still on.
 private void applyScene(String mode, boolean stepping = false) {
     Map scene = [
         Dawn:    [accent:8,  counter:8,  middle:8,  hall:0,  mudroom:0],
@@ -142,7 +142,28 @@ private void applyScene(String mode, boolean stepping = false) {
             levels[id] = Math.max(target, (light.currentValue("level") ?: 0) as Integer)
         }
     }
+    // During quick reversals the previous scene can still be in flight.
+    // Only prune positive targets backed by a recent level event. The driver
+    // handles unchanged read-backs (which produce no Hubitat level event).
+    long stamp = now()
+    if (!atomicState.scene || stamp - atomicState.scene > 5000L) {
+        for (light in allLights()) {
+            String id = light.id.toString()
+            if (levels[id] && recentlyAtLevel(light, levels[id] as Integer, stamp)) levels.remove(id)
+        }
+    }
     sendScene(levels)
+}
+
+private boolean recentlyAtLevel(light, int target, long stamp) {
+    try {
+        if (light.currentValue("switch") != "on" || light.currentValue("level") != target ||
+            light.currentValue("commsError") != "false") return false
+        def reported = light.currentState("level")?.date
+        return reported && stamp >= reported.time && stamp - reported.time < 3000L
+    } catch (Exception ignored) {
+        return false
+    }
 }
 
 // Use two background jobs so a socket connection or a busy dimmer cannot

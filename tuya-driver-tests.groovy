@@ -88,7 +88,7 @@ test('Independent Python AES, outbound frames, CRC, return code and version head
 test('Installation is self-contained, persists address first and schedules polling') {
     driver.installed()
     assert sent.size()==1 && sent[0].options.destinationAddress=='192.0.2.2:6668' && jobs.poll.delay==42
-    assert data.driverVersion=='1.1.7' && !data.containsKey('localKey') && !events.containsKey('localKey')
+    assert data.driverVersion=='1.1.8' && !data.containsKey('localKey') && !events.containsKey('localKey')
 }
 test('Successful read publishes confirmed state and clears errors') {
     finishRead(); assert events.switch=='off' && events.level==62 && events.commsError=='false' && events.lastError=='none'
@@ -161,6 +161,20 @@ test('Control acknowledgement triggers a distinct read-back, not success events'
     assert events.switch=='off'
     driver.parse(response(seq+1,10,['1':true,'2':620]))
     assert events.switch=='on' && events.commsError=='false' && state.tuyaPending==null
+}
+test('Confirmed native DP values cover only exact, fresh commands and scheduled reads') {
+    fresh(); finishRead(); driver.setLevel(62)
+    driver.parse(response(state.tuyaPending.seq,7))
+    driver.parse(response(state.tuyaPending.seq,10,['1':true,'2':620]))
+    serialized()
+    int before=sent.size()
+    driver.setLevel(62); driver.on(); driver.poll()
+    assert sent.size()==before && jobs.poll
+    driver.refresh(); assert sent.size()==before+1
+    driver.parse(response(state.tuyaPending.seq,10,['1':true,'2':621]))
+    driver.setLevel(62); assert sent.size()==before+2
+    driver.off(); driver.on()
+    assert state.tuyaQueue*.dps==[['1':false],['1':true]]
 }
 test('Rejected commands and read-back mismatches are reported as failures') {
     fresh();finishRead();driver.on();driver.parse(response(state.tuyaPending.seq,7,null,1))

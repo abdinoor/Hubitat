@@ -220,6 +220,15 @@ test("Serialized session increments sequence, publishes only authenticated read-
     byte[] packet = driver.cat([driver.u32(8), driver.ccmEncrypt(key, driver.nonceFor(nonce, 8), info)])
     driver.tpapResponse(response(null, 200, driver.b64(packet)), requests.last().token)
     assert events.switch == "on" && events.level == 62 && events.commsError == "false"
+    int before=requests.size()
+    driver.poll(); driver.on(); driver.setLevel(62)
+    assert requests.size()==before && jobs.poll
+    state.pollFailures=3; driver.alignPolling()
+    int backedOff=jobs.poll.delay
+    driver.refresh(); assert requests.size()==before+1
+    driver.tpapResponse(response(null,200,driver.b64(driver.cat([driver.u32(9),
+        driver.ccmEncrypt(key,driver.nonceFor(nonce,9),info)]))),requests.last().token)
+    assert !state.pollFailures && jobs.poll.delay==backedOff-600
     assert events.lastError == "none" // A nonempty value clears stale Hubitat errors persistently.
     assert state.active == null
 }
@@ -365,6 +374,22 @@ test("A single watchdog protects a write through read-back and ignores unrelated
     assert state.active
     driver.requestTimedOut(timer)
     assert !state.active && !state.session && events.commsError=="true" && requests.size()==2
+}
+test('Repeated failed reads slow only the scheduled poll and preserve the cooldown') {
+    driver.resetSession()
+    driver.initialize()
+    settings.pollSeconds=300
+    driver.alignPolling()
+    int normal=jobs.poll.delay
+    [0,300,600,600].each { extra ->
+        state.active=[command:[method:'get_device_info']]
+        driver.fail('offline fixture')
+        assert jobs.poll.delay==normal+extra
+        assert state.retryAfter==clock+300000L
+        clock+=900000L
+    }
+    driver.resetSession()
+    assert !state.pollFailures
 }
 println "Offline tests passed: " + checks
 

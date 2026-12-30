@@ -1,6 +1,6 @@
 #!/usr/bin/env groovy
 // Kitchen presets and button gestures, with device names standing in for IDs.
-def app = new GroovyShell().parse(new File('Kitchen-Scene-Buttons.groovy'))
+def app = new GroovyShell().parse(new File(args.length ? args[0] : 'Kitchen-Scene-Buttons.groovy'))
 Map brightness=[:], calls=[:], power=[:], state=[:], location=[mode:'Night']
 List subscriptions=[], warnings=[], writes=[]
 def dimmer = { String name ->
@@ -26,6 +26,22 @@ settings.enabled=true; app.updated()
 assert subscriptions==['pushed','doubleTapped','mode','switch.off'] && !state.active
 app.modeChanged([value:'Day']); flush()
 assert calls.isEmpty()
+// Optional comparison mode accepts an older or current app source path.
+if (args.length) {
+    state.active=true
+    settings.accent.each { light ->
+        light.currentValue={ k -> [switch:'on',level:64,commsError:'false'][k] }
+        light.currentState={ k -> [date:new Date(clock-500L)] }
+    }
+    1000.times {
+        clock+=86400L
+        calls.clear()
+        app.modeChanged([value:'Day']); flush()
+        assert calls.counter==64 && calls.middle==64 && calls.hall==64 && calls.mudroom==64
+    }
+    println "1000 simulated Day scenes, ${writes.size()} fixture calls"
+    return
+}
 def expected = [Dawn:[8,8,8,8,8,0,0],Day:[64,64,64,64,64,64,64],Evening:[32,32,32,0,0,32,30],Night:[2,2,2,2,0,0,null]]
 def order=['island','sink','under','counter','middle','hall','mudroom']
 expected.each { mode, levels ->
@@ -107,6 +123,21 @@ press('2','a')
 calls.clear(); app.pressed([value:'1']); app.pressed([value:'1']); flush()
 assert state.preset=='Dawn' && calls.counter==8
 press('2','b')
+// A recent matching report prunes only the healthy fixture. Keep stale,
+// failed, off and uncertain targets, including an immediate scene reversal.
+clock += 6000L
+long stamp = clock
+for (light in settings.accent) {
+    String name = light.id
+    power[name]='on'; brightness[name]=64
+    light.currentValue={ k -> k=='level' ? brightness[name] : (k=='commsError' ? (name=='under'?'true':'false') : power[name]) }
+    light.currentState={ k -> [date:new Date(stamp - (name=='sink'?3100L:100L))] }
+}
+state.active=true; calls.clear(); app.modeChanged([value:'Day']); flush()
+assert !calls.containsKey('island') && calls.sink==64 && calls.under==64 && calls.size()==6
+app.pressed([value:'2']); calls.clear(); location.mode='Day'
+app.pressed([value:'1']); flush(); assert calls.island==64
+location.mode='Night'; power.clear(); app.turnedOff([:])
 settings.accent[0].setLevel={ level -> throw new IOException() }
 calls.clear(); app.pressed([value:'1']); flush(); assert calls.sink==2 && calls.hall==0 && warnings.size()==1
 settings.middle=settings.counter; app.updated(); assert subscriptions.empty && warnings.size()==2

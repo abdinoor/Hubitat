@@ -132,6 +132,7 @@ test('Early stale dimmer status gets one extra read and no write replay') {
     int count = sent.size()
     report([relay_state:1,brightness:20])
     assert jobs.remove('refresh') == 250 && events.level == 20
+    clock += 251
     report([relay_state:1,brightness:20])
     assert !jobs.refresh && !state.verification && sent.size() == count
 }
@@ -193,5 +194,20 @@ test('Repeated timeouts back off, successful status restores normal polling') {
     settings.pollRefresh=1800; driver.updated()
     3.times { driver.statusTimedOut(watchdog); driver.poll() }
     assert jobs.poll==1800000
+}
+test('Only confirmed writes cover a scheduled poll and rapid reversals always transmit') {
+    settings.pollRefresh=300; driver.updated(); report([relay_state:0])
+    int start=sent.size()
+    driver.off(); assert sent.size()==start
+    driver.poll(); assert sent.size()==start+1
+    report([relay_state:0])
+    driver.setLevel(50); clock+=201; driver.refresh(); report([relay_state:1,brightness:50])
+    int count=sent.size()
+    driver.on(); driver.setLevel(50); driver.poll()
+    assert sent.size()==count && jobs.poll
+    driver.off(); driver.on()
+    assert sent.size()==count+2
+    clock+=101; report([relay_state:1])
+    driver.setLevel(50); assert sent.size()==count+3
 }
 println 'Offline tests passed: '+checks

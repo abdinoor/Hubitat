@@ -18,6 +18,13 @@ from 2% to 22% and lower on the other restored 2%. The first commands came
 after 122 and 163 ms. The last level reports arrived after 325 and 360 ms.
 The hub generated both gestures through the Zooz driver.
 
+When applying a preset, the app skips a positive brightness target only
+when the fixture is on, its reported level matches, the level event is
+less than three seconds old and communication is healthy. It leaves this
+check to the drivers for five seconds after a scene dispatch so a rapid
+reversal can supersede an earlier command. Off commands always reach the
+driver for its own confirmation check.
+
 The app sends three groups independently. Island, Sink and Undercabinet run on
 the button handler. Counter and Middle share a scheduled job. Hall and Mudroom
 share another. Each group checks the current scene before each driver call

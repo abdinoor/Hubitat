@@ -67,6 +67,7 @@ XhBkdDAKBggqhkjOPQQDAgNJADBGAiEA+7j5jemtXcGYN0unH+9rjVhVAL7WrsOi
 
 def installed() { initialize() }
 def updated() {
+    state.remove("pollFailures")
     state.retryAfter = 0
     state.authBlocked = false
     initialize()
@@ -74,6 +75,7 @@ def updated() {
 // Hub startup must not override a device lockout or transport cooldown.
 def initialize() {
     unschedule()
+    state.remove("confirmed")
     state.queue = []
     state.active = null
     state.session = null
@@ -110,13 +112,31 @@ private int pollDelay(int base, int interval) {
     return Math.min(2147483647L, interval + adjustment) as Integer
 }
 
+// Standalone drivers cache only validated device reports. Never extend the
+// window on a skipped command, or use an older report during a reversal.
+private boolean freshReport(boolean afterWrite) {
+    Map report = state.confirmed
+    if (!report || (afterWrite && !report.write) || state.active || state.queue) return false
+    long age = now() - report.at
+    return age >= 0L && age < 3000L && device.currentValue("commsError") == "false"
+}
+
+private boolean redundant(boolean power, level) {
+    if (!freshReport(false)) return false
+    Map report = state.confirmed
+    return report.power == power && (level == null || report.level == level)
+}
+
 def poll() {
     alignPolling()
-    refresh()
+    if (!freshReport(true)) refresh()
 }
 def alignPolling() {
-    int interval = Math.max(30, Math.min(3600, (settings.pollSeconds ?: 300) as Integer))
-    runIn(pollDelay(interval, interval), "poll")
+    int base = Math.max(30, Math.min(3600, (settings.pollSeconds ?: 300) as Integer))
+    int failures = (state.pollFailures ?: 0) as Integer
+    int interval = base
+    if (base < 900 && failures >= 2) interval = Math.min(900, base << (failures - 1))
+    runIn(pollDelay(base, interval), "poll")
 }
 private int phaseSeconds() {
     // Coprime stride distributes nearby Hubitat device IDs across the period.
@@ -167,6 +187,10 @@ void enqueue(String method, Map params) {
         return
     }
     List queue = state.queue ?: []
+    if (method == "set_device_info") {
+        if (redundant(params.device_on, params.brightness)) return
+        state.remove("confirmed")
+    }
     if (method == "get_device_info" && (state.active || queue)) return
     if (method == "set_device_info" && !queue && state.active?.command?.method == "get_device_info" &&
             state.active.stage in ["discover", "register", "share"]) {
@@ -247,6 +271,12 @@ def tpapResponse(response, Map token) {
                 }
                 if (device.currentValue("commsError") != "false") sendEvent(name: "commsError", value: "false")
                 // Hubitat does not persist an empty string as a cleared state.
+                state.confirmed = [at:now(), power:reply.result.device_on, level:brightness,
+                                   write:state.active.command.method == "set_device_info"]
+                if (state.pollFailures) {
+                    state.remove("pollFailures")
+                    alignPolling()
+                }
                 if (device.currentValue("lastError") != "none") sendEvent(name: "lastError", value: "none")
                 unschedule("requestTimedOut")
                 state.active = null
@@ -346,6 +376,12 @@ void failSafe(Exception e) {
     fail(safe)
 }
 void fail(String reason) {
+    state.remove("confirmed")
+    // Back off failed reads only. Keep the authentication block and transport cooldown independent.
+    if (state.active?.command?.method == "get_device_info" && !state.authBlocked) {
+        state.pollFailures = Math.min(6, ((state.pollFailures ?: 0) as Integer) + 1)
+        if (state.pollFailures >= 2) alignPolling()
+    }
     state.session = null
     state.handshake = null
     state.active = null
