@@ -1,6 +1,6 @@
 # Kitchen scene timing · 2026-12-27
 
-The goal was to reach the first kitchen driver within 150 ms and all six
+The goal was to reach the first kitchen driver within 150 ms and all selected fixtures
 within 400 ms of a Zooz single press reaching Hubitat. This is a dispatch
 target. A visible light change also depends on the device and dimmer fade.
 
@@ -12,8 +12,8 @@ double-tap rules are disabled. Holds remain unassigned.
 
 Double-tapping the upper or lower paddle adjusts currently lit kitchen dimmers
 by +20 or −20 percentage points. The range is 1–100% so dimming cannot turn
-a load off. This includes the replacement undercabinet dimmer. Mudroom and
-unlit loads are skipped. In a live test, upper on one remote moved four loads
+a load off. All seven fixtures, including Mudroom, participate when lit.
+In an earlier live test, upper on one remote moved four loads
 from 2% to 22% and lower on the other restored 2%. The first commands came
 after 122 and 163 ms. The last level reports arrived after 325 and 360 ms.
 The hub generated both gestures through the Zooz driver.
@@ -32,34 +32,28 @@ so an obsolete job can stop. It also drops work older than five seconds.
 A driver call that has already started can finish. Running one job per light
 was slower on the C-7.
 
-With the lights off, single Up activates the current Hubitat mode. With
-lights on, Up advances one kitchen preset from the last selection or,
-for manually lit lights, from the hub mode. Both paddles share the same
-selection. The order is Night → Dawn → Evening → Day → Full. When all seven
-lights are on at 100%, single and double Up send no commands. The hub mode never changes.
+Single Up always reapplies the current Hubitat mode, including when the
+room is partially lit or all fixtures are at 100%. It can dim lights and
+turn off fixtures according to the table. Pressing Up again restores the
+same settings. The buttons never change the hub mode.
 
-When stepping up, a lit fixture that would otherwise turn off follows the
-new accent level. For example, Counter and Middle rise from 8% to 32%
-on Dawn → Evening. A brighter fixture keeps its current level. Double
-taps leave the preset selection intact.
+Single Down turns off all seven fixtures. Single Up and automatic mode
+changes while the scene is active set Mudroom to the same brightness as
+Island, Sink and Undercabinet.
 
-Single Down turns all seven loads off, including Mudroom, and clears the
-selection. An all-off report also resets it. For up to three seconds
-after Down, Up ignores stale on reports and starts at the current mode.
-When the hub changes mode while the scene is active, the app applies the
-new mode exactly. Full is a kitchen preset only.
-
-The table shows the base targets before the stepping rules apply.
+Double presses adjust each lit kitchen dimmer independently. For example,
+double Up takes 84% to 100% and double Down takes 14% to 1%. Further
+presses in the same direction leave a fixture at its limit.
 
 | Mode | Island, Sink, Undercabinet | Counter | Middle | Hall | Mudroom |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Dawn | 8% | 8% | 8% | Off | Off |
+| Dawn | 8% | 8% | 8% | Off | 8% |
 | Day | 64% | 64% | 64% | 64% | 64% |
-| Evening | 32% | Off | Off | 32% | 30% |
-| Night | 2% | 2% | Off | Off | Unchanged |
-| Full | 100% | 100% | 100% | 100% | 100% |
+| Evening | 32% | Off | Off | 32% | 32% |
+| Night | 2% | 2% | Off | Off | 2% |
 
-## Historical live measurements before preset stepping
+
+## Historical live measurements
 
 The tests used the Zooz driver Push command at night. Hubitat recorded a
 pushed event, the triggering app, command events, and confirmed switch events.

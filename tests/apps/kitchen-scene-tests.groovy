@@ -42,7 +42,7 @@ if (args.length) {
     println "1000 simulated Day scenes, ${writes.size()} fixture calls"
     return
 }
-def expected = [Dawn:[8,8,8,8,8,0,0],Day:[64,64,64,64,64,64,64],Evening:[32,32,32,0,0,32,30],Night:[2,2,2,2,0,0,null]]
+def expected = [Dawn:[8,8,8,8,8,0,8],Day:[64,64,64,64,64,64,64],Evening:[32,32,32,0,0,32,32],Night:[2,2,2,2,0,0,2]]
 def order=['island','sink','under','counter','middle','hall','mudroom']
 expected.each { mode, levels ->
     location.mode=mode; calls.clear(); writes.clear(); app.pressed([value:'1'])
@@ -66,10 +66,10 @@ assert calls.size()==7 && calls.values().every { it==0 }
 calls.clear(); app.pressed([value:'1']); calls.clear(); clock+=6000L; flush(); assert calls.isEmpty()
 power.putAll([island:'on',under:'on',middle:'on',mudroom:'on',hall:'on'])
 brightness.putAll([island:92,under:2,middle:65,mudroom:30,sink:20])
-app.adjust([value:'1']); assert jobs*.group==['counter']; flush(); assert calls==[island:100,under:22,middle:85]
-calls.clear(); app.adjust([value:'2']); flush(); assert calls==[island:72,under:1,middle:45]
+app.adjust([value:'1']); assert jobs*.group==['hall','counter']; flush(); assert calls==[island:100,under:22,middle:85,mudroom:50]
+calls.clear(); app.adjust([value:'2']); flush(); assert calls==[island:72,under:1,middle:45,mudroom:10]
 calls.clear(); app.adjust([value:'3']); flush(); assert calls.isEmpty()
-// Apply simulated LAN reports after each gesture. Both paddles share the preset.
+// Apply simulated LAN reports after each gesture. Both paddles restore the current mode.
 def report = { ->
     calls.each { name, value ->
         power[name] = value ? 'on' : 'off'
@@ -84,44 +84,46 @@ def press = { button, paddle ->
 }
 power.clear(); brightness.clear(); app.turnedOff([:])
 press('2','a'); assert calls.isEmpty()
-press('1','a'); assert state.preset=='Night' && calls.island==2
-press('1','b'); assert state.preset=='Dawn' && calls.middle==8
-press('1','a'); assert state.preset=='Evening'
-assert order.collect { calls[it] } == [32,32,32,32,32,32,30]
-calls.clear(); app.adjust([value:'1']); flush(); report()
-assert state.preset=='Evening' && calls.counter==52 && !calls.containsKey('mudroom')
-brightness.sink=87
-press('1','b'); assert state.preset=='Day' && calls.sink==87 && calls.counter==64
-press('1','a')
-assert state.preset=='Full' && calls.size()==7 && calls.values().every { it==100 }
-def fullState = state.clone()
-calls.clear(); writes.clear()
-app.pressed([value:'1',deviceId:'b'])
-app.adjust([value:'1',deviceId:'a'])
-assert jobs.empty && writes.empty && state==fullState
-app.adjust([value:'2']); flush(); report()
-assert calls.size()==6 && calls.values().every { it==80 } && brightness.mudroom==100
-press('1','b')
-assert state.preset=='Full' && brightness.values().every { it==100 }
-brightness.sink=80
-calls.clear(); app.adjust([value:'1']); flush(); report()
-assert calls==[sink:100]
-assert location.mode=='Night'
-// Down followed by immediate Up must ignore stale Full reports.
-app.pressed([value:'2']); calls.clear(); app.pressed([value:'1']); flush(); report()
-assert state.preset=='Night' && calls.island==2 && calls.middle==0 && calls.mudroom==0
-press('2','a'); assert !state.active && !state.preset && power.values().every { it=='off' }
-press('1','b'); assert calls.island==2
-press('1','a')
-location.mode='Evening'; calls.clear(); app.modeChanged([value:'Evening']); flush(); report()
-assert state.preset=='Evening' && order.collect { calls[it] }==expected.Evening
+// One manually lit fixture must not advance to another mode.
+power.counter='on'; brightness.counter=78
+press('1','a'); assert order.collect { calls[it] }==expected.Night
+press('1','b'); assert order.collect { calls[it] }==expected.Night
+location.mode='Day'
+press('1','a'); assert order.collect { calls[it] }==expected.Day
+def adjust = { button, paddle ->
+    calls.clear()
+    app.adjust([value:button,deviceId:paddle])
+    flush()
+    report()
+}
+adjust('1','a'); assert calls.size()==7 && calls.values().every { it==84 }
+adjust('1','b'); assert calls.size()==7 && calls.values().every { it==100 }
+adjust('1','a'); assert calls.isEmpty() && brightness.mudroom==100
 press('1','b'); assert order.collect { calls[it] }==expected.Day
-power.clear(); app.turnedOff([:]); assert !state.active && !state.preset
-location.mode='Night'; power.counter='on'; brightness.counter=2
-press('1','a'); assert state.preset=='Dawn' && calls.counter==8
-press('2','a')
+// Evening restores off targets and dims bright fixtures.
+location.mode='Evening'
+press('1','a'); assert order.collect { calls[it] }==expected.Evening
+brightness.island=21; brightness.sink=14; brightness.under=1
+adjust('2','b'); assert calls==[island:1,sink:1,hall:12,mudroom:12]
+adjust('2','a'); assert calls==[hall:1,mudroom:1]
+adjust('2','b'); assert calls.isEmpty() && power.hall=='on'
+assert power.middle=='off' && power.counter=='off' && brightness.mudroom==1
+press('1','b'); assert order.collect { calls[it] }==expected.Evening
+assert location.mode=='Evening'
+power.mudroom='off'
+adjust('1','a'); assert !calls.containsKey('mudroom') && calls.island==52
+adjust('2','b'); assert !calls.containsKey('mudroom') && calls.island==32
+app.modeChanged([value:'Dawn']); flush(); report()
+assert calls.mudroom==8 && power.mudroom=='on'
+location.mode='Night'
+// An immediate Up supersedes pending Down jobs and restores Mudroom to Night.
+app.pressed([value:'2']); calls.clear(); app.pressed([value:'1']); flush(); report()
+assert calls.island==2 && calls.middle==0 && calls.mudroom==2
+press('2','a'); assert !state.active && power.values().every { it=='off' }
+adjust('1','b'); assert calls.isEmpty()
+adjust('2','a'); assert calls.isEmpty()
 calls.clear(); app.pressed([value:'1']); app.pressed([value:'1']); flush()
-assert state.preset=='Dawn' && calls.counter==8
+assert order.collect { calls[it] }==expected.Night
 press('2','b')
 // A recent matching report prunes only the healthy fixture. Keep stale,
 // failed, off and uncertain targets, including an immediate scene reversal.
@@ -141,4 +143,4 @@ location.mode='Night'; power.clear(); app.turnedOff([:])
 settings.accent[0].setLevel={ level -> throw new IOException() }
 calls.clear(); app.pressed([value:'1']); flush(); assert calls.sink==2 && calls.hall==0 && warnings.size()==1
 settings.middle=settings.counter; app.updated(); assert subscriptions.empty && warnings.size()==2
-println 'PASS kitchen preset progression, resets, modes, paddles, activation, switch-off tracking, failure isolation and duplicate protection'
+println 'PASS kitchen mode restoration, bounded double taps, modes, paddles, activation, switch-off tracking, failure isolation and duplicate protection'

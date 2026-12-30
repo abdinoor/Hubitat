@@ -5,6 +5,12 @@ versions. The project has no repository-wide release tags yet.
 
 ## Unreleased
 
+- Zooz single Up now restores the current kitchen mode even when lights
+  are already on. Double taps still adjust lit kitchen dimmers by up to
+  20 percentage points, bounded at 1% and 100%.
+- Mudroom now follows the Island, Sink and Undercabinet brightness in
+  every mode and participates in both double-tap directions when lit.
+
 - Added this changelog and a [Kasa LAN driver guide](docs/drivers/kasa-lan.md).
 
 ## 2026-12-30
