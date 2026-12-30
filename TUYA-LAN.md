@@ -40,6 +40,27 @@ read-only refresh. It does not reboot the physical device. Poll intervals are
 bounded to 30–3600 seconds. Level zero sends Off; transition/ramp/onTime remain
 unsupported. Existing automation references and device IDs do not change.
 
+## Restoring a Tuya device from backup
+
+A backup can contain an outdated `localKey` even when the gateway ID and
+IP address still match. Discovery broadcasts identify the device. A
+successful local status read verifies the key.
+
+On December 30, 2026, the Guest Hall 3-Way Switch appeared in both scans
+at its existing address, `192.168.6.65`. The saved key failed the status
+check. The current key from Tuya Cloud returned a valid local switch state
+at the same address. After restoration with that key, Hubitat reported
+`commsError=false` and `lastError=none`.
+
+If the Hubitat entry still exists, try the
+[in-place key repair](LAN-RECONCILE.md#tuya-key-recovery) before deleting
+it. This preserves the device ID and automation links. If the entry has
+already been removed, match the discovered gateway ID to the backup and
+Tuya Cloud record. Verify the current key with a read-only local status
+request before saving it in the replacement device. Restore the room,
+rules, dashboards and integrations that referenced the old Hubitat ID.
+Use Refresh to check the reported switch state and communication status.
+
 ## Secret handling limitations
 
 This update does not delete historical logs, events, backups, or old test fixtures
