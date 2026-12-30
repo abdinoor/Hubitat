@@ -4,6 +4,8 @@ Groovy drivers and lighting automations for Hubitat Elevation, with local
 tools for discovery, deployment and measurement. The hub runs the Groovy
 files directly. Python is only needed on the computer running the tools.
 
+See the [changelog](CHANGELOG.md) for recent changes and earlier milestones.
+
 ## Start here
 
 | Command | Default behavior |
@@ -46,11 +48,11 @@ Code entry. Individual devices and installed app instances have separate IDs.
 | Target | Hubitat code | Guide |
 | --- | --- | --- |
 | `aqara-p1` | [Aqara P1 Direct](drivers/aqara/aqara-p1.groovy) | [Motion sensor](docs/drivers/aqara-p1.md) |
-| `kasa-lan` | [Kasa LAN Device](drivers/kasa/kasa-lan.groovy) | [LAN settings and measurements](docs/performance/lan-benchmark.md) |
+| `kasa-lan` | [Kasa LAN Device](drivers/kasa/kasa-lan.groovy) | [Kasa setup and troubleshooting](docs/drivers/kasa-lan.md) |
 | `tapo-klap-lan` | [Tapo KLAP LAN Device](drivers/tapo/tapo-klap-lan.groovy) | [KLAP setup](docs/drivers/tapo-klap.md) |
 | `tapo-tpap-lan` | [Tapo TPAP LAN Device](drivers/tapo/tapo-tpap-lan.groovy) | [TPAP setup and license](docs/drivers/tapo-tpap.md) |
 | `tuya-lan` | [Tuya LAN Device](drivers/tuya/tuya-lan.groovy) | [Tuya setup and key recovery](docs/drivers/tuya-lan.md) |
-| `kasa-local` | [Kasa LAN Integration](apps/kasa-local.groovy) | [Local discovery](docs/operations/lan-reconcile.md) |
+| `kasa-local` | [Kasa LAN Integration](apps/kasa-local.groovy) | [Add devices and outlets](docs/drivers/kasa-lan.md#install-a-new-device) |
 | `tuya-local` | [Tuya LAN Integration](apps/tuya-local.groovy) | [Local discovery](docs/operations/lan-reconcile.md) |
 | `kitchen-scene-buttons` | [Kitchen Scene Buttons](apps/kitchen-scene-buttons.groovy) | [Zooz gestures and presets](docs/apps/kitchen-scenes.md) |
 | `motion-lights` | [Room Motion Lights](apps/motion-lights.groovy) | [Per-room setup](docs/apps/motion-lights.md) |
