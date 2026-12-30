@@ -1,8 +1,9 @@
-# Motion lighting on the C-7 · 2026-12-28
+# Motion lighting on the C-7 · 2026-12-30
 
 Install apps/motion-lights.groovy as one Room Motion Lights instance per room.
 Each instance handles motion directly, waits for all its sensors to clear,
-then starts the applicable shutoff timers. New motion invalidates both deadlines.
+then starts the normal shutoff timer. New motion cancels that timer and
+restarts the optional backup countdown.
 A three-second window covers pending commands and their switch reports.
 An off command still in flight can be reversed by fresh motion.
 
@@ -14,25 +15,42 @@ An off command still in flight can be reversed by fresh motion.
 | Garage | 217 | 201 | 174 and 199 | 108 | 8 min |
 | Workshop | 218 | 202 | 175 | 111 | 8 min |
 | Guest Bath | 219 | 208, 214 | 198 | Main 160, shower 150 (off only) | 5 min main, 15 min both |
-| Powder Room | 220 | 206 | 40 | 120 | 4 min Day, 8 min Evening |
+| Powder Room | 220 | 206 | 40 | 120 | 4 min Day, 8 min Evening, 15 min backup |
 
 Basement and Garage accept manual on as a trigger. The originating switch
 never receives its own on command. The basement zone still has its own
 600-second timeout. Workshop only activates from motion.
 
 The two bathroom instances activate in Day and Evening. Guest Bath uses
-100% and 70% respectively. Powder Room uses 62% and 33% and leaves manually
-lit lights alone. Outdoor scheduling and the two 60-minute
+100% and 70% respectively. Powder Room uses 62% and 33% and preserves the brightness
+of manually lit lights. Outdoor scheduling and the two 60-minute
 hall timers remain on their existing rules.
+
+## Powder Room shutoff
+
+In app 220 set `backupMinutes` to 15 and leave `offOnly` empty. Save the
+app to subscribe to switch-on events from light 120. Motion reports from
+sensor 40 and light activations restart the countdown in every mode.
+With `respectManual` enabled, a manually lit room skips automatic dimming
+and the normal timer. The backup still switches the light off after 15
+minutes without another report or activation, even if motion stays active.
 
 ## Guest Bath shutoff
 
 App 219 never turns on the shower light. When motion clears, the app starts
-a five-minute timer for the main light if it manages that light. From the
-same event, a separate 15-minute timer covers both lights in every mode,
-including manually lit fixtures. Turning off the main light leaves the
+a five-minute timer for the main light if it manages that light. Repeated inactive reports leave this deadline unchanged.
+
+A separate 15-minute timer covers both lights in every mode. It restarts
+when either light turns on or the app receives an active or inactive motion
+report, including repeated reports. Turning off the main light leaves the
 shower timer running. The app skips lights already reporting off unless
 the driver reports a communication error.
+
+If the sensor never reports inactive, both lights still shut off 15 minutes
+after the last report or activation. Someone showering could lose light if
+the sensor sends no further reports. Turning either light on starts another
+15 minutes. Save app 219 after upgrading to register both switch-on handlers.
+Saving with a light on starts a fresh backup countdown.
 
 To restore the separate shutoff rule, wait until both lights are off and
 the room is idle. Clear `backupMinutes` and `offOnly` in app 219, save it,

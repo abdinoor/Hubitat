@@ -5,6 +5,10 @@ versions. The project has no repository-wide release tags yet.
 
 ## Unreleased
 
+- Guest Bath and Powder Room now restart a 15-minute backup shutoff on
+  motion reports or light activation, including manual use. This covers
+  missed motion-clear reports while preserving normal shutoff timers.
+
 - Zooz single Up now restores the current kitchen mode even when lights
   are already on. Double taps still adjust lit kitchen dimmers by up to
   20 percentage points, bounded at 1% and 100%.

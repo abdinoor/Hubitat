@@ -16,7 +16,7 @@ def setupPage() {
             input "minutes", "number", title: "Minutes after motion stops", range: "1..240", required: true
         }
         section("Optional shutoff in every mode") {
-            input "backupMinutes", "number", title: "Turn off room and extra lights after inactivity (minutes)", range: "1..240"
+            input "backupMinutes", "number", title: "Turn off all lights after last motion report or light activation (minutes)", range: "1..240"
             input "offOnly", "capability.switch", title: "Extra lights to turn off only", multiple: true
         }
         section("Optional dimming for Day and Evening only") {
@@ -38,7 +38,15 @@ def updated() {
     state.expected = [:]
     state.offUntil = null
     state.managed = false
-    subscribe(settings.sensors, "motion", "motionChanged")
+    if (settings.backupMinutes) {
+        // Repeated motion reports can extend the backup without retriggering the lights.
+        subscribe(settings.sensors, "motion", "motionChanged", [filterEvents:false])
+        subscribe(settings.lights, "switch.on", "backupOn")
+        if (settings.offOnly) subscribe(settings.offOnly, "switch.on", "backupOn")
+        if (lit() || settings.offOnly?.any { it.currentValue("switch") == "on" }) armBackup()
+    } else {
+        subscribe(settings.sensors, "motion", "motionChanged")
+    }
     subscribe(settings.lights, "switch.off", "offReported")
     if (settings.manual) subscribe(settings.lights, "switch.on", "onReported")
     if (occupied()) activate()
@@ -48,20 +56,22 @@ def updated() {
 private boolean occupied() { settings.sensors.any { it.currentValue("motion") == "active" } }
 private boolean lit() { settings.lights.any { it.currentValue("switch") == "on" } }
 
+def backupOn(evt) { armBackup() }
+
+private void armBackup() {
+    int delay = 60 * (settings.backupMinutes as Integer)
+    state.backupDeadline = now() + 1000L * delay
+    runIn(delay, "expireBackup", [overwrite:true, data:[deadline:state.backupDeadline]])
+}
+
 def motionChanged(evt) {
-    if (evt.value == "active") {
-        // Cancel both deadlines even when the current mode skips activation.
-        if (state.backupDeadline) state.backupDeadline = null
-        activate()
-    } else if (evt.value == "inactive" && (state.managed || settings.backupMinutes) && !occupied()) {
-        if (state.managed) arm()
-        // Start from the same motion-clear event, including for manually lit rooms.
-        if (settings.backupMinutes) {
-            int delay = 60 * (settings.backupMinutes as Integer)
-            state.backupDeadline = now() + 1000L * delay
-            runIn(delay, "expireBackup", [overwrite:true, data:[deadline:state.backupDeadline]])
-        }
+    if (settings.backupMinutes) {
+        armBackup()
+        if (evt.value == "active" && state.managed && !state.deadline) return
+        if (evt.value == "inactive" && state.deadline) return
     }
+    if (evt.value == "active") activate()
+    else if (evt.value == "inactive" && state.managed && !occupied()) arm()
 }
 
 private void activate() {
@@ -141,7 +151,8 @@ def expireRoom(Map job) {
 }
 
 def expireBackup(Map job) {
-    if (!state.backupDeadline || job.deadline != state.backupDeadline || occupied()) return
+    // A missed inactive report can leave occupancy stuck indefinitely.
+    if (!state.backupDeadline || job.deadline != state.backupDeadline) return
     state.backupDeadline = null
     // Main-light off reports must never cancel the separate shower deadline.
     for (light in settings.lights) turnOffLight(light, true)

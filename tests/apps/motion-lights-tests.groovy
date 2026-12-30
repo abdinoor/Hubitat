@@ -8,7 +8,7 @@ def light={ id -> [id:id, displayName:id, currentValue:{ key -> key=='switch' ? 
     on:{->sent<<[id,'on']},off:{->sent<<[id,'off']},setLevel:{n->sent<<[id,n]}] }
 rule.binding=new Binding([settings:settings,location:location,state:state,app:[updateLabel:{s->}],
     now:{->clock},definition:{Map m->},preferences:{Closure c->},log:[warn:{s->warnings<<s}],
-    subscribe:{d,e,h->subscriptions<<e},unsubscribe:{->subscriptions.clear()},
+    subscribe:{d,e,h,opts=[:]->subscriptions<<e},unsubscribe:{->subscriptions.clear()},
     runIn:{delay,name,opts->
         assert name in ['expireRoom','expireBackup'] && opts.overwrite
         if (name=='expireRoom') job=[delay:delay,data:opts.data]
@@ -59,11 +59,41 @@ assert sent.empty && job.isEmpty()
 reset([lights:[light('bad')+[on:{->throw new IOException()}],light('main')]])
 move('a',true);assert warnings.size()==1 && sent==[['main','on']]
 assert backup.isEmpty()
+def powder = [day:62,evening:33,dayMinutes:4,minutes:8,respectManual:true,backupMinutes:15]
+['Day':240,'Evening':480].each { mode, seconds ->
+    location.mode=mode;reset(powder)
+    move('a',true);power.main='on';rule.backupOn([deviceId:'main'])
+    move('a',false)
+    assert job.delay==seconds && backup.delay==900
+    assert sent==[['main',mode=='Day'?62:33]]
+    rule.expireRoom(job.data)
+    power.main='off';rule.offReported([deviceId:'main'])
+    rule.expireBackup(backup.data)
+    assert sent.size()==2 && sent.last()==['main','off']
+}
+location.mode='Day';reset(powder)
+power.main='on';rule.backupOn([deviceId:'main'])
+Map manualBackup=backup.data
+move('a',true);rule.expireBackup(manualBackup)
+assert sent.empty && job.isEmpty() && backup.data.deadline==clock+900000
+clock+=900000
+rule.expireBackup(backup.data)
+assert sent==[['main','off']] && motion.a=='active'
+location.mode='Night';reset(powder)
+power.main='on';rule.backupOn([deviceId:'main'])
+assert job.isEmpty() && backup.delay==900
+clock+=900000
+rule.expireBackup(backup.data)
+assert sent==[['main','off']]
+
 def bath = [day:100,evening:70,minutes:5,backupMinutes:15,offOnly:[light('shower')]]
 location.mode='Day';reset(bath)
 move('a',true); assert sent==[['main',100]]
 power.main='on';power.shower='on';move('a',false)
 assert job.delay==300 && backup.delay==900 && backup.data.deadline-job.data.deadline==600000L
+long firstDeadline = job.data.deadline
+move('a',false)
+assert job.data.deadline == firstDeadline && backup.data.deadline == clock+900000
 rule.expireRoom(job.data)
 assert sent==[['main',100],['main','off']]
 power.main='off';rule.offReported([deviceId:'main'])
@@ -75,7 +105,7 @@ location.mode='Evening';reset(bath)
 move('a',true);assert sent==[['main',70]]
 move('a',false);Map first=job.data, fallback=backup.data
 move('a',true);rule.expireRoom(first);rule.expireBackup(fallback)
-assert sent==[['main',70]] && !state.backupDeadline
+assert sent==[['main',70]] && state.backupDeadline > fallback.deadline
 move('a',false);rule.expireBackup(fallback)
 assert state.backupDeadline && sent.size()==1
 rule.expireRoom(job.data);rule.expireBackup(backup.data)
@@ -85,21 +115,47 @@ assert sent.size()==1  // both already off
     location.mode=mode;reset(bath)
     power.main='on';power.shower='on'
     move('a',true);move('b',true);move('a',false)
-    assert backup.isEmpty() && sent.empty
+    assert backup.delay==900 && sent.empty
     move('b',false)
     assert job.isEmpty() && backup.delay==900 && sent.empty
     rule.expireBackup(backup.data)
     assert sent==[['main','off'],['shower','off']]
 }
+reset(bath)
+assert subscriptions.count('switch.on') == 2
+power.main='on';rule.backupOn([deviceId:'main'])
+assert job.isEmpty() && backup.delay==900 && sent.empty
+fallback=backup.data
+clock+=840000
+power.shower='on';rule.backupOn([deviceId:'shower'])
+rule.expireBackup(fallback)
+assert sent.empty && backup.data.deadline==clock+900000
+clock+=900000
+rule.expireBackup(backup.data)
+assert sent==[['main','off'],['shower','off']]
+
+location.mode='Day';reset(bath)
+move('a',true);power.main='on';power.shower='on'
+fallback=backup.data
+clock+=600000
+rule.motionChanged([deviceId:'a',value:'active'])
+rule.expireBackup(fallback)
+assert sent==[['main',100]] && job.isEmpty() && backup.data.deadline==clock+900000
+clock+=900000
+rule.expireBackup(backup.data)
+assert motion.a=='active' && sent==[['main',100],['main','off'],['shower','off']]
+location.mode='Night'
 reset(bath);move('a',true);move('a',false)
-power.shower='on'  // switched on during the inactivity countdown
+fallback=backup.data;clock+=60000
+power.shower='on';rule.backupOn([deviceId:'shower'])
+rule.expireBackup(fallback);assert sent.empty
 rule.expireBackup(backup.data)
 assert sent==[['shower','off']]
 reset(bath);move('a',true);move('a',false)
 fallback=backup.data;move('a',true);move('a',false)
 power.shower='on';rule.expireBackup(fallback)
 assert sent.empty
-rule.updated();rule.expireBackup(fallback);assert sent.empty && !state.backupDeadline
+rule.updated();rule.expireBackup(fallback);assert sent.empty && state.backupDeadline > fallback.deadline
 
 reset(bath+[offOnly:[light('main'),light('shower')]])
 power.main='on';move('a',true);move('a',false)
