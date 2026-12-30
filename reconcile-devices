@@ -1,4 +1,3 @@
 #!/bin/sh
-set -eu
-root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-exec "$root/venv/bin/python" -B "$root/lan_reconcile.py" "$@"
+# Compatibility for existing bookmarks and shell scripts.
+exec "$(dirname "$0")/discover" "$@"

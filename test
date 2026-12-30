@@ -1,0 +1,9 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+export PYTHONDONTWRITEBYTECODE=1
+venv/bin/python -B -m unittest discover -s tests/python
+for suite in tests/drivers/*-tests.groovy tests/apps/*-tests.groovy tests/integration/fleet-replay.groovy; do
+    echo "Running $suite"
+    groovy "$suite"
+done

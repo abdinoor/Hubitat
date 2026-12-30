@@ -1,0 +1,7 @@
+# Discovery and LAN device utilities
+python-kasa==0.10.2
+tinytuya==1.17.1
+pycryptodome==3.23.0
+# Independent protocol fixtures
+cryptography==46.0.3
+ecdsa==0.19.1

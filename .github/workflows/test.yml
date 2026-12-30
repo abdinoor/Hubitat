@@ -1,0 +1,47 @@
+name: Offline tests
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
+jobs:
+  regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Python dependencies
+        run: |
+          python -m venv venv
+          venv/bin/python -m pip install -r requirements.txt
+          venv/bin/python -m pip check
+      - name: Install Groovy 4.0.24
+        working-directory: ${{ runner.temp }}
+        run: |
+          mkdir groovy-bin
+          cd groovy-bin
+          for module in groovy groovy-json; do
+            curl --retry 3 -fsSLO "https://repo.maven.apache.org/maven2/org/apache/groovy/$module/4.0.24/$module-4.0.24.jar"
+          done
+          cat > checksums <<'SUMS'
+          38db8aa6f48b96aa11dd75745b96ab2991ddc9a09f5f3840fae704b84a588867  groovy-4.0.24.jar
+          e813df50d6544b90bbdc3552105be9a69758d9134e3b6990d882f35fca3c858f  groovy-json-4.0.24.jar
+          SUMS
+          sha256sum -c checksums
+          cat > groovy <<'SH'
+          #!/bin/sh
+          exec java -cp "$(dirname "$0")/*" groovy.ui.GroovyMain "$@"
+          SH
+          chmod +x groovy
+          echo "$PWD" >> "$GITHUB_PATH"
+      - run: ./test

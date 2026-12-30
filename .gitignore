@@ -25,3 +25,34 @@ replay_pid*
 
 # macos
 .DS_Store
+
+# Python environments and generated output
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+build/
+dist/
+.gradle/
+.idea/
+.vscode/
+
+# Local configuration, device inventories and backups
+.env
+.env.*
+config/*.local.*
+*.pem
+*.key
+credentials*.json
+secrets*.json
+devices.json*
+devices.txt
+snapshot.json
+tuya-raw.json
+tinytuya.json
+*-bindings.json
+backups/
+*.bak
+*.local.groovy

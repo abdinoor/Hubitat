@@ -1,0 +1,65 @@
+{
+  "aqara-p1": {
+    "kind": "driver",
+    "id": 1126,
+    "name": "Aqara P1 Direct",
+    "namespace": "abdinoor",
+    "path": "drivers/aqara/aqara-p1.groovy"
+  },
+  "kasa-lan": {
+    "kind": "driver",
+    "id": 697,
+    "name": "Kasa LAN Device",
+    "namespace": "kasa",
+    "path": "drivers/kasa/kasa-lan.groovy"
+  },
+  "tapo-klap-lan": {
+    "kind": "driver",
+    "id": 893,
+    "name": "Tapo KLAP LAN Device",
+    "namespace": "tapo",
+    "path": "drivers/tapo/tapo-klap-lan.groovy"
+  },
+  "tapo-tpap-lan": {
+    "kind": "driver",
+    "id": 1037,
+    "name": "Tapo TPAP LAN Device",
+    "namespace": "tapo",
+    "path": "drivers/tapo/tapo-tpap-lan.groovy"
+  },
+  "tuya-lan": {
+    "kind": "driver",
+    "id": 699,
+    "name": "Tuya LAN Device",
+    "namespace": "tuya",
+    "path": "drivers/tuya/tuya-lan.groovy"
+  },
+  "kasa-local": {
+    "kind": "app",
+    "id": 155,
+    "name": "Kasa LAN Integration",
+    "namespace": "kasa",
+    "path": "apps/kasa-local.groovy"
+  },
+  "tuya-local": {
+    "kind": "app",
+    "id": 156,
+    "name": "Tuya LAN Integration",
+    "namespace": "tuya",
+    "path": "apps/tuya-local.groovy"
+  },
+  "kitchen-scene-buttons": {
+    "kind": "app",
+    "id": 250,
+    "name": "Kitchen Scene Buttons",
+    "namespace": "abdinoor",
+    "path": "apps/kitchen-scene-buttons.groovy"
+  },
+  "motion-lights": {
+    "kind": "app",
+    "id": 251,
+    "name": "Room Motion Lights",
+    "namespace": "abdinoor",
+    "path": "apps/motion-lights.groovy"
+  }
+}
