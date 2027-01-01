@@ -243,3 +243,41 @@ callback. The 503 ms Basement poll spent 105 and 333 ms respectively.
 The prior 11-second delay did not recur during this shorter trace. Some
 samples coincided with Mac network probes, so these are diagnostic timings,
 not a before-and-after speed comparison.
+
+## Guest Hall automatic off investigation · January 1, 2027
+
+Basic Rule 122 controls Guest Hall 3-Way Switch (237). For each retained
+off command from that rule, match the next switch-off event within 15 s
+on the same device. Use Hubitat timestamps throughout. The three December
+30–31 intervals were 4,803, 4,527 and 4,533 ms. Upstairs Hall (82) had
+five matching samples with a median of 610 ms. The event history is capped.
+A missing change cannot establish that a write failed.
+
+Guest Hall polls every 180 seconds. A switch-on first detected during a
+poll starts a 60-minute rule, exactly 20 polling periods. On January 1
+the hub listed both the next poll and the rule action for 10:32:40 EST.
+A separate 10:29:43 connection error cleared on a manual status refresh
+before the timed action. This matters because the on report can lag the
+physical switch press and the queued command can overlap a poll.
+
+The driver issues one control, reads the state after acknowledgment, and
+on mismatches waits 250, 650 and 2,500 ms before successive queries. The
+last query opens a new socket. Reaching that branch adds 3,400 ms plus
+transport and processing time. The driver never blindly repeats the write.
+
+During that scheduled action I sampled only driver status and sequence
+counters via the hub. No diagnostic commands went to the switch during
+the trace. The on event was at 09:32:40.720, the rule's off command at
+10:32:41.031 (311 ms beyond one hour), and the off report at 10:32:45.363
+(4,332 ms after the command). The driver progressed from sequence 988 to
+990 in query, 991 settling with two retries, 992 settling with three,
+then 993 idle and off. The five sequence increments fit one write and four
+queries. There is no evidence of an additional poll transaction causing
+that delay. The first retry was shorter than the sampling interval.
+
+The delayed verification path explains most of the observed confirmation
+time. These data cannot distinguish device settling from a cached response,
+or time the physical relay. Keep the shared retry schedule. Shortening
+the final wait without evidence risks returning to a stale on indication
+until the next poll. A device-specific change would need paired relay and
+report timing across several natural on/off cycles.
