@@ -176,6 +176,11 @@ def expireBackup(Map job) {
     // A missed inactive report can leave occupancy stuck indefinitely.
     if (!state.backupDeadline || job.deadline != state.backupDeadline) return
     state.backupDeadline = null
+    // A duplicate active report may arrive before the backup off confirms.
+    // Release ownership first so it can reverse the pending command.
+    state.managed = false
+    state.deadline = null
+    state.expected = [:]
     // Main-light off reports must never cancel the separate shower deadline.
     for (light in settings.lights) turnOffLight(light, true)
     for (light in (settings.offOnly ?: [])) {

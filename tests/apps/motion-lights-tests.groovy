@@ -177,3 +177,8 @@ assert sent==[['main','on']] // let the driver's confirmation window decide
 reset([lights:[light('bad')+[currentValue:{ k -> throw new IOException() }],light('main')]])
 move('a',true);assert sent==[['main','on']]
 power.main='on';rule.offReported([deviceId:'bad']);assert state.managed
+
+reset(bath);move('a',true);power.main='on'
+clock+=900000;rule.expireBackup(backup.data)
+move('a',true);power.main='off';rule.offReported([deviceId:'main'])
+assert state.managed && sent==[['main',100],['main','off'],['main',100]]
