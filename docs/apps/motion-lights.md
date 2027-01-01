@@ -133,3 +133,22 @@ Three retained Basement zone activations followed the stairs sensor by
 46, 96 and 103 ms. None had a matching main sensor activation in the prior
 two seconds. The zone's 600-second clear timer does not delay these starts.
 Keep the zone to preserve occupancy and shutoff behavior.
+
+## Basement comparison · January 1, 2027
+
+[Per-trial times](../../benchmarks/2027-01-01-basement.csv) start with
+a temporary virtual motion event alongside zone 144. Both real loads
+started and finished off. Two runs of three activations per version
+compared sorting the loads with selecting Main first directly from the
+pair. The three exploratory search runs are separate. Temporary sensors
+were removed and the original subscriptions restored.
+
+| Median ms | Main command | Main on | Stairs command | Stairs on |
+|---|---:|---:|---:|---:|
+| Sort | 66.5 | 279.5 | 194.5 | 736 |
+| Pair | 63 | 268 | 188.5 | 716 |
+
+The two-light path avoids sorting and leaves manual activations with just
+one sibling to command. The sample is small. The worst Stairs confirmation
+rose from 862 to 949 ms. These are hub reports, and the measurements do
+not establish a consistent improvement in physical response time.

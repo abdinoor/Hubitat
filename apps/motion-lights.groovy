@@ -135,8 +135,12 @@ private void lightRoom(String source, level, boolean reversing = false) {
     long stamp = now()
     // Keep a slower socket connection from delaying the main room light.
     List loads = settings.lights
-    if (settings.firstLight) {
-        loads = loads.sort(false) { it.id == settings.firstLight.id ? 0 : 1 }
+    if (loads.size() == 2) {
+        // On manual activation there is only one sibling to command.
+        if (!source && settings.firstLight?.id == loads[1].id) loads = [loads[1], loads[0]]
+    } else if (loads.size() > 2 && settings.firstLight) {
+        def firstId = settings.firstLight.id
+        loads = loads.sort(false) { it.id == firstId ? 0 : 1 }
     }
     for (light in loads) {
         try {

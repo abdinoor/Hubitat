@@ -1,0 +1,16 @@
+variant,main_command_ms,main_on_ms,stairs_command_ms,stairs_on_ms
+before,65,278,128,670
+before,63,263,128,730
+before,112,314,220,862
+search,74,295,213,830
+search,81,276,202,740
+search,63,273,154,754
+pair,61,267,195,588
+pair,50,308,182,707
+pair,60,267,129,725
+before,116,310,215,704
+before,63,281,174,742
+before,68,275,217,788
+pair,66,269,227,949
+pair,65,263,168,683
+pair,102,302,245,761
