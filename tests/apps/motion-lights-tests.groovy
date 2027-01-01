@@ -193,3 +193,20 @@ clock+=120000;rule.updated()
 assert job.delay==180 && backup.delay==780
 settings.lights=[light('replacement')];rule.updated()
 assert job.isEmpty() && backup.isEmpty()
+
+
+[30,60].each { minutes ->
+    reset([minutes:8,manual:true,backupMinutes:minutes])
+    assert subscriptions.count('switch.on')==1
+    power.main='on';rule.onReported([deviceId:'main'])
+    assert backup.delay==60*minutes && job.delay==480
+    Map original=backup.data
+    move('a',true);move('b',true);move('a',false)
+    rule.expireBackup(original);assert sent.empty && !state.deadline
+    clock+=minutes*60000L
+    rule.expireBackup(backup.data)
+    assert sent==[['main','off']]
+}
+reset([minutes:8,backupMinutes:60])
+power.main='on';rule.backupOn([deviceId:'main'])
+assert job.isEmpty() && backup.delay==3600

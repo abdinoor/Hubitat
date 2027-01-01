@@ -48,7 +48,7 @@ def updated() {
     if (settings.backupMinutes) {
         // Repeated motion reports can extend the backup without retriggering the lights.
         subscribe(settings.sensors, "motion", "motionChanged", [filterEvents:false])
-        subscribe(settings.lights, "switch.on", "backupOn")
+        if (!settings.manual) subscribe(settings.lights, "switch.on", "backupOn")
         if (settings.offOnly) subscribe(settings.offOnly, "switch.on", "backupOn")
         if (backupDue) {
             state.backupDeadline = backupDue
@@ -160,6 +160,8 @@ private void lightRoom(String source, level, boolean reversing = false) {
 }
 
 def onReported(evt) {
+    // One subscription handles both manual activation and automatic echoes.
+    if (settings.backupMinutes) armBackup()
     String id = evt.deviceId.toString()
     Map expected = state.expected ?: [:]
     def until = expected.remove(id)

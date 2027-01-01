@@ -1,4 +1,4 @@
-# Motion lighting on the C-7 · 2026-12-30
+# Motion lighting on the C-7 · 2027-01-01
 
 Install apps/motion-lights.groovy as one Room Motion Lights instance per room.
 Each instance handles motion directly, waits for all its sensors to clear,
@@ -11,15 +11,23 @@ An off command still in flight can be reversed by fresh motion.
 
 | Room | Active app | Previous app (disabled) | Sensors | Lights | Delay |
 | --- | ---: | ---: | --- | --- | --- |
-| Basement | 216 | 203 | Zone 144 | Main 107 first, stairs 80 | 8 min after zone clears |
-| Garage | 217 | 201 | 174 and 199 | 108 | 8 min |
-| Workshop | 218 | 202 | 175 | 111 | 8 min |
+| Basement | 216 | 203 | Zone 144 | Main 107 first, stairs 80 | 8 min after zone clears, 60 min backup |
+| Garage | 217 | 201 | 174 and 199 | 108 | 8 min, 30 min backup |
+| Workshop | 218 | 202 | 175 | 111 | 8 min, 60 min backup |
 | Guest Bath | 219 | 208, 214 | 198 | Main 160, shower 150 (off only) | 5 min main, 15 min both |
 | Powder Room | 220 | 206 | 40 | 120 | 4 min Day, 8 min Evening, 15 min backup |
 
 Basement and Garage accept manual on as a trigger. The originating switch
 never receives its own on command. The basement zone still has its own
 600-second timeout. Workshop only activates from motion.
+
+Set `backupMinutes` independently for each room. A reported switch-on
+(including manual use) or motion report restarts the backup. Basement
+receives zone reports, so activity inside an already active zone may
+be invisible to the app. After a full interval without reports the app
+can switch off an occupied room. Clear the field to disable this override.
+Saving unchanged room membership preserves running deadlines. New timer
+durations apply on the next trigger.
 
 The two bathroom instances activate in Day and Evening. Guest Bath uses
 100% and 70% respectively. Powder Room uses 62% and 33% and preserves the brightness
@@ -50,7 +58,7 @@ If the sensor never reports inactive, both lights still shut off 15 minutes
 after the last report or activation. Someone showering could lose light if
 the sensor sends no further reports. Turning either light on starts another
 15 minutes. Save app 219 after upgrading to register both switch-on handlers.
-Saving with a light on starts a fresh backup countdown.
+Saving with a light on starts a backup countdown if none is pending.
 
 To restore the separate shutoff rule, wait until both lights are off and
 the room is idle. Clear `backupMinutes` and `offOnly` in app 219, save it,
