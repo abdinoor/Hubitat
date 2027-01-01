@@ -21,6 +21,14 @@ use separate drivers.
    Check that `deviceIP` is correct, `commsError` is `false` and
    `switch` has a reported value. A dimmer can also report `level`.
 
+The integration starts one on-demand scan when the discovery page opens.
+The page refreshes every three seconds during the 20-second UDP collection
+window. Authenticated lookups, if configured, run one device at a time
+with a two-minute queue deadline. Return to the previous page to start
+a new scan. A missing reply leaves the installed device unchanged. The
+integration updates only changed, valid endpoint values. Diagnostics
+omit raw replies, request bodies, credentials and session data.
+
 For an existing standalone entry, select **Kasa LAN Device** as its type
 and enter the address in preferences. For a multi-outlet unit such as the
 KP200, use the integration app so each outlet gets its own network ID,

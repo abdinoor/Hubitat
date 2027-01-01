@@ -28,6 +28,7 @@ definition(
 	category: "Convenience",
 	installOnOpen: true,
 	singleInstance: true,
+	singleThreaded: true,
 	importUrl: "https://raw.githubusercontent.com/abdinoor/Hubitat/refs/heads/master/apps/kasa-local.groovy",
 	iconUrl: "",
 	iconX2Url: ""
@@ -62,6 +63,10 @@ def installed() {
 def updated() {
 	logInfo("updated: Updating device configurations")
 	unschedule()
+	state.scanUntil = null
+	state.scanPage = null
+	state.smartQueue = []
+	state.configureAfterScan = false
 	app?.updateSetting("appSetup", [type:"bool", value: false])
 	app?.updateSetting("utilities", [type:"bool", value: false])
 	app?.updateSetting("debugLog", [type:"bool", value: false])
@@ -84,7 +89,7 @@ def uninstalled() {
 def initInstance() {
 	logDebug("initInstance: Getting external data for the app.")
 	if (!debugLog) { app.updateSetting("debugLog", false) }
-	state.devices = [:]
+	if (!state.devices) state.devices = [:]
 	if (!lanSegment) {
 		def hub = location.hub
 		def hubIpArray = hub.localIP.split('\\.')
@@ -101,6 +106,7 @@ def initInstance() {
 }
 
 def startPage() {
+	if (!state.scanUntil) state.scanPage = null
 	logInfo("starting Kasa Integration")
 	if (selectedRemoveDevices) { removeDevices() }
 	if (selectedAddDevices) { addDevices() }
@@ -187,9 +193,9 @@ def lanAddDevicesPage() {
 	addDevicesPage("LAN")
 }
 
-def addDevicesPage(discType) {
-	logDebug("addDevicesPage: [scan: ${scan}]")
-	def action = findDevices()
+def addDevicesPage(discType = "LAN") {
+	logDebug("addDevicesPage processed")
+	if (scanning("add")) return waitingPage("lanAddDevicesPage")
 	def devices = state.devices
 	def uninstalledDevices = [:]
 	def requiredDrivers = [:]
@@ -208,10 +214,9 @@ def addDevicesPage(discType) {
 
 	return dynamicPage(name:"addDevicesPage",
 					   title: "Add Kasa Devices to Hubitat",
-					   nextPage: addDevStatus,
+					   nextPage: "addDevStatus",
 					   install: false) {
-		def text = "This page updates every 30 seconds. "
-		text += "It can take up to two minutes for all discovered devices to appear."
+		def text = "Scan complete. Return to the previous page to start another scan."
 	 	section() {
 			paragraph text
 			input ("selectedAddDevices", "enum",
@@ -258,7 +263,7 @@ def addDevStatus() {
 }
 
 def addDevices() {
-	logInfo("addDevices: [selectedDevices: ${selectedAddDevices}]")
+	logInfo("Adding selected devices")
 	def hub = location.hubs[0]
 	state.addedDevices = []
 	state.failedAdds = []
@@ -288,15 +293,12 @@ def addDevices() {
 					]
 				)
 				state.addedDevices << [label: device.value.alias, ip: device.value.ip]
-				logInfo("Installed ${device.value.alias}.")
+				logInfo("Child installed")
 			} catch (error) {
 				state.failedAdds << [label: device.value.alias, driver: device.value.type, ip: device.value.ip]
-				def msgData = [status: "failedToAdd", label: device.value.alias, driver: device.value.type, ip: device.value.ip]
-				msgData << [errorMsg: error]
-				logWarn("addDevice: ${msgData}")
+				logWarn("addDevice failed")
 			}
 		}
-		pauseExecution(3000)
 	}
 	app?.removeSetting("selectedAddDevices")
 }
@@ -328,7 +330,7 @@ def listDevices() {
 	}
 	return dynamicPage(name:"listDevices",
 					   title: "List Kasa Devices from Add Devices",
-					   nextPage: startPage,
+					   nextPage: "startPage",
 					   install: false) {
 	 	section() {
 			paragraph theListTitle
@@ -337,56 +339,67 @@ def listDevices() {
 	}
 }
 
-def findDevices() {
-	def start = state.hostArray.min().toInteger()
-	def finish = state.hostArray.max().toInteger() + 1
-	logInfo("findDevices: [hostArray: ${state.hostArray}, portArray: ${state.portArray}, pollSegment: ${state.segArray}]")
-	def cmdData = outputXOR("""{"system":{"get_sysinfo":{}}}""")
-	state.portArray.each {
-		def port = it.trim()
-		List deviceIPs = []
-		state.segArray.each {
-			def pollSegment = it.trim()
-			logInfo("findDevices: Searching for LAN deivces on IP Segment = ${pollSegment}, port = ${port}")
-            for(int i = start; i < finish; i++) {
-				deviceIPs.add("${pollSegment}.${i.toString()}")
-			}
-			sendLanCmd(deviceIPs.join(','), port, cmdData, "getLanData", 15)
-			if (encUsername && encPassword) {
-				pauseExecution(20000)
-				cmdData = "0200000101e51100095c11706d6f58577b22706172616d73223a7b227273615f6b6579223a222d2d2d2d2d424547494e205055424c4943204b45592d2d2d2d2d5c6e4d494942496a414e42676b71686b6947397730424151454641414f43415138414d49494243674b43415145416d684655445279687367797073467936576c4d385c6e54646154397a61586133586a3042712f4d6f484971696d586e2b736b4e48584d525a6550564134627532416257386d79744a5033445073665173795679536e355c6e6f425841674d303149674d4f46736350316258367679784d523871614b33746e466361665a4653684d79536e31752f564f2f47474f795436507459716f384e315c6e44714d77373563334b5a4952387a4c71516f744657747239543337536e50754a7051555a7055376679574b676377716e7338785a657a78734e6a6465534171765c6e3167574e75436a5356686d437931564d49514942576d616a37414c47544971596a5442376d645348562f2b614a32564467424c6d7770344c7131664c4f6a466f5c6e33737241683144744a6b537376376a624f584d51695666453873764b6877586177717661546b5658382f7a4f44592b2f64684f5374694a4e6c466556636c35585c6e4a514944415141425c6e2d2d2d2d2d454e44205055424c4943204b45592d2d2d2d2d5c6e227d7d"
-				sendLanCmd(deviceIPs.join(','), "20002", cmdData, "getSmartLanData", 15)
-			}
+private boolean scanning(String page) {
+	if (state.scanUntil && now() < state.scanUntil) return true
+	if (state.scanUntil || state.scanPage != page) findDevices(page)
+	return !!state.scanUntil
+}
+
+private waitingPage(String page) {
+	return dynamicPage(name:page, title:"Finding Kasa devices", refreshInterval:3, install:false) {
+		section() { paragraph "Waiting for LAN replies. This page refreshes automatically." }
+	}
+}
+
+// Keep one bounded discovery window across page refreshes. No recurring scan.
+def findDevices(String page = "repair") {
+	if (state.scanUntil && now() < state.scanUntil) return
+	long started = now()
+	state.scanUntil = started + 120000L
+	state.scanPage = page
+	state.devices = [:]
+	state.smartQueue = []
+	state.smartSeen = []
+	int start = state.hostArray.min() as Integer
+	int finish = state.hostArray.max() as Integer
+	def query = outputXOR('{"system":{"get_sysinfo":{}}}')
+	def cmdData = "0200000101e51100095c11706d6f58577b22706172616d73223a7b227273615f6b6579223a222d2d2d2d2d424547494e205055424c4943204b45592d2d2d2d2d5c6e4d494942496a414e42676b71686b6947397730424151454641414f43415138414d49494243674b43415145416d684655445279687367797073467936576c4d385c6e54646154397a61586133586a3042712f4d6f484971696d586e2b736b4e48584d525a6550564134627532416257386d79744a5033445073665173795679536e355c6e6f425841674d303149674d4f46736350316258367679784d523871614b33746e466361665a4653684d79536e31752f564f2f47474f795436507459716f384e315c6e44714d77373563334b5a4952387a4c71516f744657747239543337536e50754a7051555a7055376679574b676377716e7338785a657a78734e6a6465534171765c6e3167574e75436a5356686d437931564d49514942576d616a37414c47544971596a5442376d645348562f2b614a32564467424c6d7770344c7131664c4f6a466f5c6e33737241683144744a6b537376376a624f584d51695666453873764b6877586177717661546b5658382f7a4f44592b2f64684f5374694a4e6c466556636c35585c6e4a514944415141425c6e2d2d2d2d2d454e44205055424c4943204b45592d2d2d2d2d5c6e227d7d"
+	runIn(20, "finishDiscovery", [overwrite:true, data:[until:state.scanUntil]])
+	state.segArray.collect { it.trim() }.unique().each { segment ->
+		String addresses = (start..finish).collect { "${segment}.${it}" }.join(",")
+		state.portArray.collect { it.trim() }.unique().each { port ->
+			sendLanCmd(addresses, port, query, "getLanData", 15)
+		}
+		if (encUsername && encPassword) sendLanCmd(addresses, "20002", cmdData, "getSmartLanData", 15)
+	}
+}
+
+def finishDiscovery(Map job) {
+	if (!state.scanUntil || job.until != state.scanUntil) return
+	if (state.smartQueue && now() < state.scanUntil) {
+		runIn(2, "finishDiscovery", [overwrite:true, data:job])
+		return
+	}
+	state.scanUntil = null
+	updateChildren()
+	if (state.configureAfterScan) {
+		state.configureAfterScan = false
+		getChildDevices().each { child ->
+			try { child.updated() } catch (Exception ignored) { logWarn("Child update failed") }
 		}
 	}
-	pauseExecution(20000)
-	updateChildren()
-	return
 }
 
 def getLanData(response) {
-	if (response instanceof Map) {
-		def lanData = parseLanData(response)
-		if (lanData.error) { return }
-		def cmdResp = lanData.cmdResp
-		if (cmdResp.system) {
-			cmdResp = cmdResp.system
-		}
-		parseDeviceData(cmdResp, lanData.ip, lanData.port)
-	} else {
-		response.each {
-			def lanData = parseLanData(it)
-			if (lanData.error) { return }
-			def cmdResp = lanData.cmdResp
-			if (cmdResp.system) {
-				cmdResp = cmdResp.system
+	if (!state.scanUntil || now() >= state.scanUntil) return
+	(response instanceof Map ? [response] : response).each { reply ->
+		try {
+			def data = parseLanData(reply)
+			if (!data.error && data.cmdResp) {
+				parseDeviceData(data.cmdResp.system ?: data.cmdResp, data.ip, data.port)
 			}
-			parseDeviceData(cmdResp, lanData.ip, lanData.port)
-			if (lanData.cmdResp.children) {
-				pauseExecution(120)
-			} else {
-				pauseExecution(40)
-			}
+		} catch (Exception ignored) {
+			logWarn("Ignored invalid LAN reply")
 		}
 	}
 }
@@ -418,11 +431,11 @@ def parseSmartDeviceData(devData) {
 	deviceData << [type: type]
 	deviceData << [capability: capability]
 	state.devices << ["${dni}": deviceData]
-	logDebug("parseSmartDeviceData: [${dni}: ${deviceData}]")
+	logDebug("parseSmartDeviceData processed")
 }
 
 def parseDeviceData(cmdResp, ip = "CLOUD", port = "CLOUD") {
-	logDebug("parseDeviceData: ${cmdResp} //  ${ip} // ${port}")
+	logDebug("parseDeviceData processed")
 	def dni
 	if (cmdResp.mic_mac) {
 		dni = cmdResp.mic_mac
@@ -460,7 +473,7 @@ def parseDeviceData(cmdResp, ip = "CLOUD", port = "CLOUD") {
 			alias = it.alias
 			def device = createDevice(childDni, ip, port, rssi, type, feature, model, alias, deviceId, plugNo, plugId)
 			devices["${childDni}"] = device
-			logDebug("parseDeviceData: ${type} ${alias} (${ip}) added to devices array.")
+			logDebug("parseDeviceData processed")
 		}
 	} else if (model == "HS300") {
 		def parentAlias = alias
@@ -476,17 +489,17 @@ def parseDeviceData(cmdResp, ip = "CLOUD", port = "CLOUD") {
 			}
 			def device = createDevice(childDni, ip, port, rssi, type, feature, model, alias, deviceId, plugNo, plugId)
 			devices["${childDni}"] = device
-			logDebug("parseDeviceData: ${type} ${alias} (${ip}) added to devices array.")
+			logDebug("parseDeviceData processed")
 		}
 	} else {
 		def device = createDevice(dni, ip, port, rssi, type, feature, model, alias, deviceId, plugNo, plugId)
 		devices["${dni}"] = device
-		logDebug("parseDeviceData: ${type} ${alias} (${ip}) added to devices array.")
+		logDebug("parseDeviceData processed")
 	}
 }
 
 def createDevice(dni, ip, port, rssi, type, feature, model, alias, deviceId, plugNo, plugId) {
-	logDebug("createDevice: dni = ${dni}")
+	logDebug("createDevice processed")
 	def device = [:]
 	device["dni"] = dni
 	device["ip"] = ip
@@ -515,10 +528,10 @@ def removeDevicesPage() {
 			installedDevices["${it.value.dni}"] = "${it.value.alias}, type = ${it.value.type}, dni = ${it.value.dni}"
 		}
 	}
-	logDebug("removeDevicesPage: newDevices = ${newDevices}")
+	logDebug("removeDevicesPage processed")
 	return dynamicPage(name:"removedDevicesPage",
 					   title:"<b>Remove Kasa Devices from Hubitat</b>",
-					   nextPage: startPage,
+					   nextPage: "startPage",
 					   install: false) {
 		section("Select Devices to Remove from Hubitat") {
 			input ("selectedRemoveDevices", "enum",
@@ -532,7 +545,7 @@ def removeDevicesPage() {
 }
 
 def removeDevices() {
-	logDebug("removeDevices: ${selectedRemoveDevices}")
+	logDebug("removeDevices processed")
 	def devices = state.devices
 	selectedRemoveDevices.each { dni ->
 		def device = state.devices.find { it.value.dni == dni }
@@ -540,9 +553,9 @@ def removeDevices() {
 		if (isChild) {
 			try {
 				deleteChildDevice(dni)
-				logInfo("Deleted ${device.value.alias}")
+				logInfo("Child removed")
 			} catch (error) {
-				logWarn("Failed to delet ${device.value.alias}.")
+				logWarn("Child removal failed")
 			}
 		}
 	}
@@ -550,6 +563,7 @@ def removeDevices() {
 }
 
 def listDevicesByIp() {
+	if (scanning("list")) return waitingPage("listDevicesByIp")
 	logInfo("listDevicesByIp")
 	def deviceList = getDeviceList("ip")
 	deviceList.sort()
@@ -561,7 +575,7 @@ def listDevicesByIp() {
 	}
 	return dynamicPage(name:"listDevicesByIp",
 					   title: "List Kasa Devices by IP",
-					   nextPage: startPage,
+					   nextPage: "startPage",
 					   install: false) {
 	 	section() {
 			paragraph theListTitle
@@ -571,6 +585,7 @@ def listDevicesByIp() {
 }
 
 def listDevicesByName() {
+	if (scanning("list")) return waitingPage("listDevicesByName")
 	logInfo("listDevicesByName")
 	def deviceList = getDeviceList("name")
 	deviceList.sort()
@@ -582,7 +597,7 @@ def listDevicesByName() {
 	}
 	return dynamicPage(name:"listDevicesByName",
 					   title: "List Kasa Devices by Name",
-					   nextPage: startPage,
+					   nextPage: "startPage",
 					   install: false) {
 	 	section() {
 			paragraph theListTitle
@@ -592,8 +607,6 @@ def listDevicesByName() {
 }
 
 def getDeviceList(sortType) {
-	state.devices = [:]
-	def getData = findDevices()
 	def devices = state.devices
 	def deviceList = []
 	if (devices == null) {
@@ -606,7 +619,7 @@ def getDeviceList(sortType) {
 			def installed = "No"
 			def isChild = getChildDevice(it.key)
 			if (isChild) {
-				driverVer = isChild.driverVer()
+				driverVer = isChild.getDataValue("driverVersion") ?: "unknown"
 				installed = "Yes"
 			}
 			if (sortType == "ip") {
@@ -623,7 +636,7 @@ def commsTest() {
 	logInfo("commsTest")
 	return dynamicPage(name:"commsTest",
 					   title: "IP Communications Test",
-					   nextPage: startPage,
+					   nextPage: "startPage",
 					   install: false) {
 	 	section() {
 			def note = "This test measures ping from this Hub to any device on your  " +
@@ -662,7 +675,7 @@ def commsTest() {
 }
 
 def commsTestDisplay() {
-	logDebug("commsTestDisplay: [routerIp: ${routerIp}, nonKasaIp: ${nonKasaIp}, kasaDevices: ${pingKasaDevices}]")
+	logDebug("commsTestDisplay processed")
 	def pingResults = []
 	def pingResult
 	if (routerIp != null) {
@@ -724,7 +737,7 @@ def updateConfigurations() {
 	} else {
 		msg += "<b>Not executed</b>.  Method run within last 10 minutes."
 	}
-	logInfo("updateConfigurations: ${msg}")
+	logInfo("Configuration update requested")
 	return msg
 }
 
@@ -734,11 +747,8 @@ def configureEnable() {
 }
 
 def configureChildren() {
-	def fixConnect = fixConnection(true)
-	def children = getChildDevices()
-	children.each {
-		it.updated()
-	}
+	state.configureAfterScan = true
+	fixConnection(true)
 }
 
 def fixConnection(force = false) {
@@ -749,7 +759,7 @@ def fixConnection(force = false) {
 	} else {
 		msg += "[pollEnabled: false]"
 	}
-	logInfo(msg)
+	logInfo("Connection check requested")
 	return msg
 }
 
@@ -762,7 +772,7 @@ def execFixConnection() {
 	def message = [:]
 	app?.updateSetting("pollEnabled", [type:"bool", value: false])
 	runIn(900, pollEnable)
-	def pollDevs = findDevices()
+	findDevices()
 	message << [segmentArray: state.segArray, hostArray: state.hostArray, portArray: state.portArray]
 	def tokenUpd = false
 	if (kasaToken && userName != "") {
@@ -774,23 +784,23 @@ def execFixConnection() {
 }
 
 def updateChildren() {
-	def devices = state.devices
-	devices.each {
-		def child = getChildDevice(it.key)
-		if (child) {
-			if (it.value.ip != null || it.value.ip != "" || it.value.ip != "CLOUD") {
-				child.updateDataValue("deviceIP", it.value.ip)
-				child.updateDataValue("devicePort", it.value.port.toString())
-				def logData = [deviceIP: it.value.ip,port: it.value.port]
-				logDebug("updateChildDeviceData: [${it.value.alias}: ${logData}]")
-			}
-		}
+	state.devices.each { dni, data ->
+		try {
+			String ip = data.ip
+			if (!ip || !(ip ==~ /[0-9]{1,3}(\.[0-9]{1,3}){3}/) ||
+				ip.tokenize(".").any { it.toInteger() > 255 }) return
+			def child = getChildDevice(dni)
+			if (!child) return
+			if (child.getDataValue("deviceIP") != ip) child.updateDataValue("deviceIP", ip)
+			String port = data.port?.toString()
+			if (port?.isInteger() && port.toInteger() in 1..65535 &&
+				child.getDataValue("devicePort") != port) child.updateDataValue("devicePort", port)
+		} catch (Exception ignored) { logWarn("Child address update failed") }
 	}
 }
 
 private sendLanCmd(ip, port, cmdData, action, commsTo = 5) {
-	Map data = [ip: ip, port: port, action: action]
-	logInfo("sendLanCmd: ${data}")
+	logDebug("Sending discovery request")
 	def myHubAction = new hubitat.device.HubAction(
 		cmdData,
 		hubitat.device.Protocol.LAN,
@@ -803,7 +813,7 @@ private sendLanCmd(ip, port, cmdData, action, commsTo = 5) {
 	try {
 		sendHubCommand(myHubAction)
 	} catch (error) {
-		logWarn("sendLanCmd: command failed. Error = ${error}")
+		logWarn("sendLanCmd failed")
 	}
 }
 
@@ -824,7 +834,7 @@ def parseLanData(response) {
 			} else if (clearResp.contains("preferred")) {
 				clearResp = clearResp.substring(0,clearResp.indexOf("preferred")-2) + "}}}"
 			} else {
-				logWarn("parseLanData: [error: msg too long, data: ${clearResp}]")
+				logWarn("parseLanData failed")
 				return [error: "error", reason: "message to long"]
 			}
 			cmdResp = new JsonSlurper().parseText(clearResp).system.get_sysinfo
@@ -880,7 +890,7 @@ def asyncPassthrough(cmdBody, method, action) {
 	if (devIp == null) { devIp = getDataValue("deviceIP") }	//	used for Kasa Compatibility
 	Map cmdData = [cmdBody: cmdBody, method: method, action: action]
 	state.lastCmd = cmdData
-	logDebug("asyncPassthrough: ${cmdData}")
+	logDebug("asyncPassthrough processed")
 	def uri = "http://${getDataValue("deviceIP")}/app?token=${getDataValue("deviceToken")}"
 	Map reqBody = createReqBody(cmdBody)
 	asyncPost(uri, reqBody, action, getDataValue("deviceCookie"), method)
@@ -904,9 +914,9 @@ def syncPassthrough(cmdBody) {
 		logData << [status: "postJsonError", postJsonData: resp]
 	}
 	if (logData.status == "OK") {
-		logDebug("syncPassthrough: ${logData}")
+		logDebug("syncPassthrough processed")
 	} else {
-		logWarn("syncPassthrough: ${logData}")
+		logWarn("syncPassthrough failed")
 	}
 	return cmdResp
 }
@@ -921,13 +931,14 @@ def createReqBody(cmdBody) {
 //	===== Sync comms for device update =====
 def syncPost(uri, reqBody, cookie=null) {
 	def reqParams = [
+		timeout: 4,
 		uri: uri,
 		headers: [
 			Cookie: cookie
 		],
 		body : new JsonBuilder(reqBody).toString()
 	]
-	logDebug("syncPost: [cmdParams: ${reqParams}]")
+	logDebug("syncPost processed")
 	Map respData = [:]
 	try {
 		httpPostJson(reqParams) {resp ->
@@ -963,9 +974,9 @@ def asyncPost(uri, reqBody, parseMethod, cookie=null, reqData=null) {
 		logData << [status: e, reqParams: reqParams]
 	}
 	if (logData.status == "OK") {
-		logDebug("asyncPost: ${logData}")
+		logDebug("asyncPost processed")
 	} else {
-		logWarn("asyncPost: ${logData}")
+		logWarn("asyncPost failed")
 		handleCommsError()
 	}
 }
@@ -989,9 +1000,9 @@ def parseData(resp) {
 		logData << [status: "lanDataError"]
 	}
 	if (logData.status == "OK") {
-		logDebug("parseData: ${logData}")
+		logDebug("parseData processed")
 	} else {
-		logWarn("parseData: ${logData}")
+		logWarn("parseData failed")
 		handleCommsError()
 	}
 	return logData
@@ -1009,14 +1020,14 @@ def handleCommsError() {
 			case 1:
 				asyncPassthrough(cmdBody, cmdData.method, cmdData.action)
 				logData << [status: "commandRetry"]
-				logDebug("handleCommsError: ${logData}")
+				logDebug("handleCommsError processed")
 				break
 			case 2:
 				logData << [deviceLogin: deviceLogin()]
 				Map data = [cmdBody: cmdBody, method: cmdData.method, action:cmdData.action]
 				runIn(2, delayedPassThrough, [data:data])
 				logData << [status: "newLogin and commandRetry"]
-				logWarn("handleCommsError: ${logData}")
+				logWarn("handleCommsError failed")
 				break
 			case 3:
 				logData << [setCommsError: setCommsError(true), status: "retriesDisabled"]
@@ -1075,9 +1086,9 @@ def handshake(devIp) {
 		handshakeData << [respStatus: "FAILED", check: "pubPem. devIp", respData: respData]
 	}
 	if (handshakeData.respStatus == "OK") {
-		logDebug("handshake: ${handshakeData}")
+		logDebug("handshake processed")
 	} else {
-		logWarn("handshake: ${handshakeData}")
+		logWarn("handshake failed")
 	}
 	return handshakeData
 }
@@ -1093,10 +1104,10 @@ def readDeviceKey(deviceKey, privateKey) {
 		byte[] cryptoArray = instance.doFinal(deviceKeyBytes)
 		response = cryptoArray
 		logData << [cryptoArray: "REDACTED for logs", status: "OK"]
-		logDebug("readDeviceKey: ${logData}")
+		logDebug("readDeviceKey processed")
 	} catch (err) {
 		logData << [status: "READ ERROR", data: err]
-		logWarn("readDeviceKey: ${logData}")
+		logWarn("readDeviceKey failed")
 	}
 	return response
 }
@@ -1132,9 +1143,9 @@ def loginDevice(cookie, cryptoArray, credentials, devIp) {
 		tokenData << [respStatus: "Error in respData", data: respData]
 	}
 	if (tokenData.respStatus == "OK") {
-		logDebug("handshake: ${tokenData}")
+		logDebug("handshake processed")
 	} else {
-		logWarn("handshake: ${tokenData}")
+		logWarn("handshake failed")
 	}
 	return tokenData
 }
@@ -1214,29 +1225,37 @@ def keyData() {
 }
 
 def getSmartLanData(response) {
-	logDebug("getSmartLanData: responses returned from devices")
-	def devIp
-	List ipList = []
-	def respData
-	if (response instanceof Map) {
-		devIp = getDeviceIp(response)
-		if (devIp != "INVALID") {
-			ipList << devIp
-		}
-	} else {
-		response.each {
-			devIp = getDeviceIp(it)
-			if (devIp != "INVALID") {
-				ipList << devIp
-			}
-			pauseExecution(100)
+	if (!state.scanUntil || now() >= state.scanUntil) return
+	List queue = state.smartQueue ?: []
+	List seen = state.smartSeen ?: []
+	boolean idle = !queue
+	(response instanceof Map ? [response] : response).each { reply ->
+		def ip = getDeviceIp(reply)
+		if (ip != "INVALID" && ip && !seen.contains(ip)) {
+			seen << ip
+			queue << ip
 		}
 	}
-	getAllSmartDeviceData(ipList)
+	state.smartSeen = seen
+	state.smartQueue = queue
+	if (idle && queue) runIn(1, "nextSmartDevice", [data:[until:state.scanUntil]])
+}
+
+// The optional authenticated handshake is sequential. Bound each request
+// and yield between devices instead of processing the whole list at once.
+def nextSmartDevice(Map job) {
+	if (job.until != state.scanUntil || !state.smartQueue || now() >= job.until) return
+	List queue = state.smartQueue
+	String ip = queue.remove(0)
+	state.smartQueue = queue
+	try {
+		def info = getSmartDeviceData([method:"get_device_info"], ip)
+		if (info instanceof Map && info.result?.type?.contains("SMART")) parseSmartDeviceData(info.result)
+	} catch (Exception ignored) { logWarn("Smart device lookup failed") }
+	if (queue) runIn(1, "nextSmartDevice", [data:job])
 }
 
 def getDeviceIp(response) {
-	log.trace response
 	def brand = "KASA"
 	if (APP_NAME == "tapo_device_install") { brand = "TAPO" }
 	def devIp = "INVALID"
@@ -1248,48 +1267,17 @@ def getDeviceIp(response) {
 			Map payload = new JsonSlurper().parseText(payloadString).result
 			Map payloadData = [type: payload.device_type, model: payload.device_model,
 							   mac: payload.mac, ip: payload.ip]
-			if (payload.device_type.contains(brand)) {
+			if (payload.device_type.contains(brand) && payload.ip == convertHexToIp(respData.ip)) {
 				devIp = payload.ip
-				logInfo("getDeviceIp: [TAPOdevice: ${payloadData}]")
+				logInfo("Decoded discovery response")
 			} else {
-				logInfo("getDeviceIp: [KASAdevice: ${payloadData}]")
+				logInfo("Decoded discovery response")
 			}
 		}
 	} catch (err) {
-		logWarn("getDevIp: [status: ERROR, respData: ${resData}, error: ${err}]")
+		logWarn("getDevIp failed")
 	}
 	return devIp
-}
-
-def getAllSmartDeviceData(List ipList) {
-	Map logData = [:]
-	ipList.each { devIp ->
-		Map devData = [:]
-		def cmdResp = getSmartDeviceData([method: "get_device_info"], devIp)
-		if (cmdResp == "ERROR") {
-			devData << [status: "ERROR", data: "Failure in getSmartDeviceData"]
-		} else {
-			if (cmdResp.result.type.contains("SMART")) {
-				devData << [status: "OK"]
-				parseSmartDeviceData(cmdResp.result)
-			} else {
-				if (cmdResp.result.type) {
-					devData << [status: "OK", devType: cmdResp.result.type, devIp: cmdResp.result.ip]
-				} else {
-					devData << [status: "ERROR", data: cmdResp]
-				}
-			}
-		}
-		logData << [devIp: devData]
-		pauseExecution(200)
-	}
-	if (!logData.toString().contains("ERROR")) {
-		logDebug("getSmartDeviceData: ${logData}")
-	} else {
-		logWarn("getSmartDeviceData: ${logData}")
-	}
-	pauseExecution(5000)
-	state.findingDevices = "done"
 }
 
 def deviceLogin(devIp) {
@@ -1316,7 +1304,7 @@ def deviceLogin(devIp) {
 def getSmartDeviceData(cmdBody, devIp) {
 	def cmdResp = "ERROR"
 	def loginData = deviceLogin(devIp)
-	Map logData = [cmdBody: cmdBody, devIp: devIp, token: loginData.token, aeskey: loginData.aesKey, cookie: loginData.cookie]
+	Map logData = [:]
 	if (loginData.token == null) {
 		logData << [respStatus: "FAILED", reason: "Check Credentials"]
 	} else {
@@ -1334,9 +1322,9 @@ def getSmartDeviceData(cmdBody, devIp) {
 		}
 	}
 	if (logData.respStatus == "OK") {
-		logDebug("getSmartDeviceData: ${logData}")
+		logDebug("getSmartDeviceData processed")
 	} else {
-		logWarn("getSmartDeviceData: ${logData}")
+		logWarn("getSmartDeviceData failed")
 	}
 	return cmdResp
 }
