@@ -173,3 +173,7 @@ reset([lights:[light('main')+[currentValue:{ k -> k=='switch'?'on':'true' }]],re
 move('a',true);assert sent==[['main',62]]
 reset([lights:[light('main')+[currentState:{ k -> [date:new Date(clock-4000)] }]]]);power.main='on';move('a',true)
 assert sent==[['main','on']] // let the driver's confirmation window decide
+
+reset([lights:[light('bad')+[currentValue:{ k -> throw new IOException() }],light('main')]])
+move('a',true);assert sent==[['main','on']]
+power.main='on';rule.offReported([deviceId:'bad']);assert state.managed

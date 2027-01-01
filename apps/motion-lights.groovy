@@ -43,7 +43,7 @@ def updated() {
         subscribe(settings.sensors, "motion", "motionChanged", [filterEvents:false])
         subscribe(settings.lights, "switch.on", "backupOn")
         if (settings.offOnly) subscribe(settings.offOnly, "switch.on", "backupOn")
-        if (lit() || settings.offOnly?.any { it.currentValue("switch") == "on" }) armBackup()
+        if (lit() || lit(settings.offOnly ?: [])) armBackup()
     } else {
         subscribe(settings.sensors, "motion", "motionChanged")
     }
@@ -66,7 +66,16 @@ private boolean skipActivation(light, level, long stamp) {
     return reported && stamp >= reported.time && stamp - reported.time < 3000L
 }
 
-private boolean lit() { settings.lights.any { it.currentValue("switch") == "on" } }
+private boolean lit(loads = settings.lights, boolean healthy = false) {
+    return loads.any { light ->
+        try {
+            return healthy ? healthyOn(light) : light.currentValue("switch") == "on"
+        } catch (Exception e) {
+            log.warn "Cannot read fixture: ${e.class.simpleName}"
+            return false
+        }
+    }
+}
 
 def backupOn(evt) { armBackup() }
 
@@ -95,7 +104,7 @@ private void activate() {
     }
     // Motion can resume before the previous off command reports back.
     boolean reversing = (state.offUntil ?: 0L) > now()
-    if (!reversing && !state.managed && settings.respectManual && settings.lights.any { healthyOn(it) }) return
+    if (!reversing && !state.managed && settings.respectManual && lit(settings.lights, true)) return
     state.managed = true
     lightRoom(null, level, reversing)
 }
@@ -109,17 +118,17 @@ private void lightRoom(String source, level, boolean reversing = false) {
         loads = loads.sort(false) { it.id == settings.firstLight.id ? 0 : 1 }
     }
     for (light in loads) {
-        String id = light.id.toString()
-        if (id == source || (expected[id] ?: 0L) > stamp) continue
-        // Drivers check fresh confirmations and pending writes. An old on event
-        // alone is only relevant to the explicit manual brightness override.
-        if (!reversing && skipActivation(light, level, stamp)) continue
         try {
+            String id = light.id.toString()
+            if (id == source || (expected[id] ?: 0L) > stamp) continue
+            // Drivers check fresh confirmations and pending writes. An old on event
+            // alone is only relevant to the explicit manual brightness override.
+            if (!reversing && skipActivation(light, level, stamp)) continue
             if (level) light.setLevel(level as Integer)
             else light.on()
             expected[id] = stamp + 3000L
         } catch (Exception e) {
-            log.warn "Cannot activate ${light.displayName}: ${e.class.simpleName}"
+            log.warn "Cannot activate fixture ${light.id}: ${e.class.simpleName}"
         }
     }
     state.expected = expected
