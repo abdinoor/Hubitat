@@ -54,6 +54,18 @@ def updated() {
 }
 
 private boolean occupied() { settings.sensors.any { it.currentValue("motion") == "active" } }
+private boolean healthyOn(light) {
+    return light.currentValue("switch") == "on" && light.currentValue("commsError") == "false"
+}
+
+private boolean skipActivation(light, level, long stamp) {
+    if (!healthyOn(light)) return false
+    if (settings.respectManual) return true
+    if (level && light.currentValue("level") != (level as Integer)) return false
+    def reported = light.currentState(level ? "level" : "switch")?.date
+    return reported && stamp >= reported.time && stamp - reported.time < 3000L
+}
+
 private boolean lit() { settings.lights.any { it.currentValue("switch") == "on" } }
 
 def backupOn(evt) { armBackup() }
@@ -83,7 +95,7 @@ private void activate() {
     }
     // Motion can resume before the previous off command reports back.
     boolean reversing = (state.offUntil ?: 0L) > now()
-    if (!reversing && !state.managed && settings.respectManual && lit()) return
+    if (!reversing && !state.managed && settings.respectManual && settings.lights.any { healthyOn(it) }) return
     state.managed = true
     lightRoom(null, level, reversing)
 }
@@ -99,8 +111,9 @@ private void lightRoom(String source, level, boolean reversing = false) {
     for (light in loads) {
         String id = light.id.toString()
         if (id == source || (expected[id] ?: 0L) > stamp) continue
-        if (!reversing && light.currentValue("switch") == "on" &&
-            (!level || light.currentValue("level") == (level as Integer) || settings.respectManual)) continue
+        // Drivers check fresh confirmations and pending writes. An old on event
+        // alone is only relevant to the explicit manual brightness override.
+        if (!reversing && skipActivation(light, level, stamp)) continue
         try {
             if (level) light.setLevel(level as Integer)
             else light.on()

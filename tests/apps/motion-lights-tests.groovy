@@ -4,7 +4,7 @@ Map state=[:], location=[mode:'Day'], settings=[:], power=[:], motion=[:], job=[
 List sent=[], subscriptions=[], warnings=[]
 long clock=100000L
 def sensor={ id -> [id:id, currentValue:{ key -> motion[id] ?: 'inactive' }] }
-def light={ id -> [id:id, displayName:id, currentValue:{ key -> key=='switch' ? (power[id] ?: 'off') : 65 },
+def light={ id -> [id:id, displayName:id, currentState:{ k -> [date:new Date(clock)] }, currentValue:{ key -> key=='switch' ? (power[id] ?: 'off') : key=='commsError' ? 'false' : 65 },
     on:{->sent<<[id,'on']},off:{->sent<<[id,'off']},setLevel:{n->sent<<[id,n]}] }
 rule.binding=new Binding([settings:settings,location:location,state:state,app:[updateLabel:{s->}],
     now:{->clock},definition:{Map m->},preferences:{Closure c->},log:[warn:{s->warnings<<s}],
@@ -167,3 +167,9 @@ reset(bath+[offOnly:[light('shower')+[currentValue:{ k -> k=='switch'?'off':'tru
 move('a',true);move('a',false);rule.expireBackup(backup.data)
 assert sent==[['shower','off']]
 println 'PASS motion, multi-sensor occupancy, separate all-mode shutoff, manual controls, levels, stale jobs and error isolation'
+
+location.mode='Day'
+reset([lights:[light('main')+[currentValue:{ k -> k=='switch'?'on':'true' }]],respectManual:true,day:62])
+move('a',true);assert sent==[['main',62]]
+reset([lights:[light('main')+[currentState:{ k -> [date:new Date(clock-4000)] }]]]);power.main='on';move('a',true)
+assert sent==[['main','on']] // let the driver's confirmation window decide
