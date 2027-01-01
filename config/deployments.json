@@ -41,13 +41,6 @@
     "namespace": "kasa",
     "path": "apps/kasa-local.groovy"
   },
-  "tuya-local": {
-    "kind": "app",
-    "id": 156,
-    "name": "Tuya LAN Integration",
-    "namespace": "tuya",
-    "path": "apps/tuya-local.groovy"
-  },
   "kitchen-scene-buttons": {
     "kind": "app",
     "id": 250,

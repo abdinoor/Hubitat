@@ -53,7 +53,6 @@ Code entry. Individual devices and installed app instances have separate IDs.
 | `tapo-tpap-lan` | [Tapo TPAP LAN Device](drivers/tapo/tapo-tpap-lan.groovy) | [TPAP setup and license](docs/drivers/tapo-tpap.md) |
 | `tuya-lan` | [Tuya LAN Device](drivers/tuya/tuya-lan.groovy) | [Tuya setup and key recovery](docs/drivers/tuya-lan.md) |
 | `kasa-local` | [Kasa LAN Integration](apps/kasa-local.groovy) | [Add devices and outlets](docs/drivers/kasa-lan.md#install-a-new-device) |
-| `tuya-local` | [Tuya LAN Integration](apps/tuya-local.groovy) | [Local discovery](docs/operations/lan-reconcile.md) |
 | `kitchen-scene-buttons` | [Kitchen Scene Buttons](apps/kitchen-scene-buttons.groovy) | [Zooz gestures and presets](docs/apps/kitchen-scenes.md) |
 | `motion-lights` | [Room Motion Lights](apps/motion-lights.groovy) | [Per-room setup](docs/apps/motion-lights.md) |
 
