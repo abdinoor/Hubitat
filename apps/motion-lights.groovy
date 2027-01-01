@@ -30,6 +30,13 @@ def setupPage() {
 
 def installed() { updated() }
 def updated() {
+    String members = [settings.sensors, settings.lights, settings.offOnly ?: []].collect {
+        it.collect { device -> device.id.toString() }.sort().join(",")
+    }.join("|")
+    boolean same = !state.members || state.members == members
+    def roomDue = same && state.managed ? state.deadline : null
+    def backupDue = same ? state.backupDeadline : null
+    state.members = members
     unsubscribe()
     unschedule()
     app.updateLabel("Motion • ${settings.roomTitle}")
@@ -43,14 +50,28 @@ def updated() {
         subscribe(settings.sensors, "motion", "motionChanged", [filterEvents:false])
         subscribe(settings.lights, "switch.on", "backupOn")
         if (settings.offOnly) subscribe(settings.offOnly, "switch.on", "backupOn")
-        if (lit() || lit(settings.offOnly ?: [])) armBackup()
+        if (backupDue) {
+            state.backupDeadline = backupDue
+            restoreTimer("expireBackup", backupDue as Long)
+        } else if (lit() || lit(settings.offOnly ?: [])) armBackup()
     } else {
         subscribe(settings.sensors, "motion", "motionChanged")
     }
     subscribe(settings.lights, "switch.off", "offReported")
     if (settings.manual) subscribe(settings.lights, "switch.on", "onReported")
     if (occupied()) activate()
-    else if (settings.manual && lit()) arm()
+    else if (roomDue) {
+        state.managed = true
+        state.deadline = roomDue
+        restoreTimer("expireRoom", roomDue as Long)
+    } else if (settings.manual && lit()) arm()
+}
+
+private void restoreTimer(String handler, long deadline) {
+    // Round up to a second and let the normal expiry guards handle overdue jobs.
+    long remaining = Math.max(1L, deadline - now())
+    int seconds = ((remaining + 999L).intdiv(1000L)) as Integer
+    runIn(seconds, handler, [overwrite:true, data:[deadline:deadline]])
 }
 
 private boolean occupied() { settings.sensors.any { it.currentValue("motion") == "active" } }

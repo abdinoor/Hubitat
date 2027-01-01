@@ -17,7 +17,7 @@ rule.binding=new Binding([settings:settings,location:location,state:state,app:[u
     unschedule:{->job=[:];backup=[:]}])
 rule.run()
 def reset={ opts ->
-    sent.clear();motion.clear();power.clear();settings.clear()
+    state.clear();sent.clear();motion.clear();power.clear();settings.clear()
     settings.putAll([sensors:[sensor('a'),sensor('b')],lights:[light('main')],minutes:8]+opts)
     rule.installed()
 }
@@ -182,3 +182,14 @@ reset(bath);move('a',true);power.main='on'
 clock+=900000;rule.expireBackup(backup.data)
 move('a',true);power.main='off';rule.offReported([deviceId:'main'])
 assert state.managed && sent==[['main',100],['main','off'],['main',100]]
+
+reset([:]);move('a',true);power.main='on';move('a',false)
+clock+=123400;rule.updated()
+assert job.delay==357 && state.managed
+clock+=400000;rule.updated();assert job.delay==1
+rule.expireRoom(job.data);assert sent.last()==['main','off']
+reset(bath);move('a',true);power.main='on';move('a',false)
+clock+=120000;rule.updated()
+assert job.delay==180 && backup.delay==780
+settings.lights=[light('replacement')];rule.updated()
+assert job.isEmpty() && backup.isEmpty()
