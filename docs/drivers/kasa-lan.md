@@ -1,4 +1,4 @@
-# Kasa LAN Device 1.1.5
+# Kasa LAN Device 1.1.6
 
 Use the [Kasa LAN driver](../../drivers/kasa/kasa-lan.groovy) for switches,
 plugs and dimmers that support the local TP-Link UDP protocol. The default
@@ -93,3 +93,24 @@ To update an existing installation, follow the
 [deployment and rollback instructions](../../README.md#verify-and-deploy).
 The `kasa-lan` target updates the shared driver for every assigned device.
 The integration app has its own target, `kasa-local`.
+
+
+## Repeated outdoor shutoffs
+
+Porch (118) and Deck (115) enable **Verify a previously off relay before
+sending another off command**. Room Lighting 96 retains sunset activation
+and both midnight and Dawn shutoffs. Only these two devices opt in. This
+also covers off requests from other sources on the same two devices.
+
+A fresh confirmed off still skips all traffic. For an older healthy off
+reading with no outstanding work, request status first. A verified off
+saves the relay write and its follow-up verification. A contrary on report
+or two seconds without confirmation triggers the original off request.
+A newer on or level command cancels the pending off. An on state or
+communication error takes the direct write path. Turn the preference off
+to restore the previous behavior.
+
+On January 1 both live fixtures started and finished off. Each test advanced
+the status counter by one, recorded a read-only off confirmation and left
+only the normal poll scheduled. The offline suite covers the fallback and
+rapid reversal paths.

@@ -210,4 +210,28 @@ test('Only confirmed writes cover a scheduled poll and rapid reversals always tr
     clock+=101; report([relay_state:1])
     driver.setLevel(50); assert sent.size()==count+3
 }
+test('Outdoor redundant off checks the relay and skips only a verified off') {
+    settings.checkBeforeOff=true; driver.updated(); report([relay_state:0])
+    clock+=5000; int start=sent.size()
+    driver.off(); assert command()==[system:[get_sysinfo:[:]]]
+    Map stale=[serial:state.offCheck]
+    report([relay_state:0]);driver.offCheckExpired(stale)
+    assert sent.size()==start+1 && !jobs.offCheckExpired
+    clock+=5000;driver.off();report([relay_state:1])
+    assert command().system.set_relay_state.state==0
+}
+test('Outdoor missing read sends one off and reversals invalidate delayed work') {
+    driver.updated();report([relay_state:0]);clock+=5000;driver.off()
+    Map token=[serial:state.offCheck];assert token.serial
+    int start=sent.size()
+    driver.offCheckExpired(token);driver.offCheckExpired(token)
+    assert sent.size()==start+1 && command().system.set_relay_state.state==0
+    driver.updated();report([relay_state:0]);clock+=5000;driver.off()
+    token=[serial:state.offCheck];driver.on();start=sent.size()
+    driver.offCheckExpired(token);report([relay_state:1])
+    assert sent.size()==start && !state.offCheck
+    driver.updated();report([relay_state:0]);clock+=5000;driver.off()
+    token=[serial:state.offCheck];driver.setLevel(50);start=sent.size()
+    driver.offCheckExpired(token);assert sent.size()==start && !state.offCheck
+}
 println 'Offline tests passed: '+checks

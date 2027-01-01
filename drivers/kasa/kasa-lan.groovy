@@ -31,6 +31,8 @@ metadata {
 		input ("manualIp", "string",
 			   title: "Device IP Address",
 			   defaultValue: getDataValue("deviceIP"))
+        input name: 'checkBeforeOff', type: 'bool', defaultValue: false,
+              title: 'Verify a previously off relay before sending another off command'
         input name: 'pollRefresh',
                 title: 'Polling Refresh in Seconds',
                 type: 'number',
@@ -42,7 +44,7 @@ metadata {
 	}
 }
 
-@Field static final String VERSION = "1.1.5"
+@Field static final String VERSION = "1.1.6"
 
 def installed() {
     sendEvent(name: "connection", value: "LAN")
@@ -54,6 +56,7 @@ def updated() { configureLan(settings.rebootDev == true) }
 
 private void configureLan(boolean rebootRequested) {
     unschedule()
+    state.remove("offCheck")
     state.remove("confirmed")
     state.remove("verification")
     state.remove("awaitingStatus")
@@ -167,10 +170,35 @@ def on() {
 }
 
 def off() {
-	setRelayState(0)
+    // Opt in only for loads with repeated scheduled shutoffs. A stale off
+    // report can justify a read, never skipping the requested action.
+    if (settings.checkBeforeOff && !state.verification && !state.awaitingStatus &&
+        device.currentValue("switch") == "off" && device.currentValue("commsError") == "false") {
+        if (redundant(false, null)) return
+        refresh()
+        if (state.awaitingStatus) {
+            state.offCheck = state.awaitingStatus
+            runIn(2, "offCheckExpired", [data:[serial:state.offCheck]])
+            return
+        }
+    }
+    setRelayState(0)
+}
+
+def offCheckExpired(Map job) {
+    // No write has been attempted. A newer command cancels this intent.
+    if (state.offCheck && state.offCheck == job.serial) setRelayState(0)
+}
+
+private void cancelOffCheck() {
+    if (state.offCheck) {
+        state.remove("offCheck")
+        unschedule("offCheckExpired")
+    }
 }
 
 def setRelayState(onOff) {
+    cancelOffCheck()
     if (redundant(onOff == 1, null)) return
     state.remove("confirmed")
     String plug = getDataValue("plugNo")?.trim()
@@ -193,6 +221,7 @@ def setLevel(level, transTime = 100) {
         off()
         return
     }
+    cancelOffCheck()
     if (redundant(true, level)) return
     state.remove("confirmed")
     // Preserve this driver's millisecond transition argument. Read after the fade.
@@ -382,6 +411,10 @@ def setSysInfo(status) {
 	}
     // Publish the report before scheduler work. Leave polls and write checks alone.
     if (pending) unschedule("statusTimedOut")
+    if (state.offCheck) {
+        cancelOffCheck()
+        if (switchStatus == 1) setRelayState(0)
+    }
 }
 
 def setCommsError(boolean status) {
